@@ -1,10 +1,12 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  BadgeIndianRupee, BookOpenCheck, CalendarCheck2, GraduationCap, LayoutDashboard,
+  CalendarDays, BadgeIndianRupee, BookOpenCheck, CalendarCheck2, GraduationCap, LayoutDashboard,
   LogOut, Megaphone, Menu, Moon, MoreHorizontal, NotebookPen, Search, Settings, Sun,
   Users, X, Languages, UserRound, type LucideIcon,
 } from 'lucide-react'
@@ -13,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { usePrefs } from '@/lib/i18n/provider'
 import type { TranslationKey } from '@/lib/i18n/dictionary'
 import { useSession, homeRouteFor, type Capability } from '@/lib/auth/session'
-import { IS_DEMO, SCHOOL } from '@/lib/data/repository'
+import { IS_DEMO } from '@/lib/data/repository'
 import { Avatar, Badge } from '@/components/ui'
 import { CommandPalette, useCommandPalette, type CommandItem } from '@/components/command-palette'
 
@@ -33,20 +35,26 @@ interface NavItem {
  * the reference sections sit below them. On a phone the first four of a role's
  * permitted items become the tab bar; everything else lives behind "More".
  */
+const LEAVE: NavItem = { href: '/leave', labelKey: 'nav.leave', icon: CalendarDays, capability: 'leave_requests', group: 'daily' }
 const NAV: NavItem[] = [
   { href: '/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard, capability: 'view_dashboard', group: 'daily' },
   { href: '/attendance', labelKey: 'nav.attendance', icon: CalendarCheck2, capability: 'mark_attendance', group: 'daily' },
   { href: '/homework', labelKey: 'nav.homework', icon: NotebookPen, capability: 'assign_homework', group: 'daily' },
   { href: '/communication', labelKey: 'nav.communication', icon: Megaphone, capability: 'send_announcements', group: 'daily' },
+  LEAVE,
   { href: '/exams', labelKey: 'nav.exams', icon: BookOpenCheck, capability: 'enter_marks', group: 'academics' },
   { href: '/students', labelKey: 'nav.students', icon: Users, capability: 'view_all_students', group: 'people' },
   { href: '/staff', labelKey: 'nav.staff', icon: GraduationCap, capability: 'view_staff', group: 'people' },
+  { href: '/accounts', labelKey: 'nav.accounts', icon: Users, capability: 'manage_accounts', group: 'office' },
   { href: '/fees', labelKey: 'nav.fees', icon: BadgeIndianRupee, capability: 'manage_fees', group: 'office' },
 ]
 
 const PARENT_NAV: NavItem[] = [
   { href: '/parent', labelKey: 'nav.myChild', icon: UserRound, capability: 'view_own_child', group: 'daily' },
+  LEAVE,
 ]
+
+const STUDENT_NAV: NavItem[] = [{ ...PARENT_NAV[0], labelKey: 'nav.myLearning', icon: GraduationCap }]
 
 const GROUP_LABEL: Record<NavGroup, TranslationKey> = {
   daily: 'nav.groupDaily',
@@ -141,6 +149,7 @@ function NavLinks({
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { school } = useSchoolData()
   const { user, loading, signOut, can } = useSession()
   const { t, locale, setLocale, theme, setTheme } = usePrefs()
   const pathname = usePathname()
@@ -148,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const palette = useCommandPalette()
 
-  const navList = user?.role === 'parent' ? PARENT_NAV : NAV
+  const navList = user?.role === 'parent' ? PARENT_NAV : user?.role === 'student' ? STUDENT_NAV : NAV
 
   // The nav item (if any) that owns the current route — checked against
   // every gated route in the app, not just the ones this role's sidebar
@@ -158,7 +167,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // /settings, /report-card/*, a student's own profile — has no entry here
   // and is open to anyone signed in.
   const currentNavItem = ALL_GATED_ROUTES.find((i) => isActive(pathname, i.href))
-  const authorized = !currentNavItem || (!!user && can(currentNavItem.capability))
+  const family = user?.role === 'parent' || user?.role === 'student'
+  const ownReport = !family || !pathname.startsWith('/report-card/') || pathname === '/report-card/' + user?.student_id
+  const authorized = ownReport && (!currentNavItem || (!!user && can(currentNavItem.capability)))
 
   // Route guard — bounce anyone without a session back to sign-in, and bounce
   // a signed-in user away from a section their role can't reach. This is what
@@ -253,18 +264,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="px-5 pb-4 pt-5">
         <Link href={homeRouteFor(user.role)} className="flex items-center gap-3 rounded-md ring-focus">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-forest font-display text-sm font-bold text-white shadow-card">
-            {SCHOOL.logo_text}
+            {school.logo_text}
           </span>
           <span className="min-w-0">
             <span className="block truncate font-display text-base font-semibold leading-tight text-ink">
               {t('app.name')}
             </span>
-            <span className="block truncate text-xs text-ink-3">{SCHOOL.city}</span>
+            <span className="block truncate text-xs text-ink-3">{school.city}</span>
           </span>
         </Link>
         {IS_DEMO && (
           <Badge tone="clay" dot className="mt-3">
-            Demo data
+            {locale === 'ta' ? 'மாதிரித் தரவு' : 'Demo data'}
           </Badge>
         )}
       </div>

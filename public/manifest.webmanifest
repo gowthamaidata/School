@@ -2,7 +2,7 @@
   "name": "Palli \u2014 School Management",
   "short_name": "Palli",
   "description": "Mobile-first school management for Tamil Nadu schools. Attendance, fees, marks and parent messages.",
-  "start_url": "/dashboard",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

@@ -1,11 +1,13 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BellRing, IndianRupee, Printer, Receipt, Wallet } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
-import { repo, CURRENT_TERM, SCHOOL } from '@/lib/data/repository'
-import type { ClassSection, FeeRecord, Student } from '@/lib/data/types'
+import { repo } from '@/lib/data/repository'
+import type { ClassSection, FeePayment, FeeRecord, Student } from '@/lib/data/types'
 import { cn, formatDate, formatINR, formatNumber } from '@/lib/utils'
 import {
   Badge, Button, Card, CardHeader, Empty, Field, Input, Modal, PageHeader, Pagination,
@@ -24,12 +26,13 @@ const STATUS_TONE: Record<FeeRecord['status'], Tone> = {
 const PAGE_SIZE = 30
 
 export default function FeesPage() {
+  const { school } = useSchoolData()
   const { t, locale } = usePrefs()
 
   const [rows, setRows] = useState<Row[]>([])
   const [sections, setSections] = useState<ClassSection[]>([])
   const [loading, setLoading] = useState(true)
-  const [term, setTerm] = useState(CURRENT_TERM)
+  const [term, setTerm] = useState(school.current_term)
   const [status, setStatus] = useState<'all' | 'unpaid' | 'paid'>('all')
   const [sectionId, setSectionId] = useState('')
   const [query, setQuery] = useState('')
@@ -38,6 +41,9 @@ export default function FeesPage() {
   const [payRow, setPayRow] = useState<Row | null>(null)
   const [payAmount, setPayAmount] = useState('')
   const [payError, setPayError] = useState<string | null>(null)
+  const [requestId, setRequestId] = useState('')
+  const [history, setHistory] = useState<FeePayment[]>([])
+  const [selectedPayment, selectPayment] = useState<FeePayment | null>(null)
   const [payMethod, setPayMethod] = useState('UPI')
   const [receipt, setReceipt] = useState<Row | null>(null)
   const [busy, setBusy] = useState(false)
@@ -80,16 +86,26 @@ export default function FeesPage() {
   const filtered = Boolean(query || sectionId || status !== 'all')
 
   function openPayment(r: Row) {
+    setRequestId(crypto.randomUUID())
     setPayRow(r)
     setPayError(null)
     setPayAmount(String(r.record.amount_due - r.record.amount_paid))
+  }
+
+  async function showReceipt(row: Row) {
+    try {
+      const payments = await repo.getFeePayments(row.record.id)
+      setHistory(payments)
+      selectPayment(payments[0] ?? null)
+      setReceipt(row)
+    } catch { setToast({ msg: t('common.error'), tone: 'danger' }) }
   }
 
   async function submitPayment() {
     if (!payRow) return
     const amount = Number(payAmount)
     const outstanding = payRow.record.amount_due - payRow.record.amount_paid
-    if (!amount || amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount !== Number(amount.toFixed(2))) {
       setPayError(
         locale === 'ta' ? 'செல்லுபடியாகும் தொகையை உள்ளிடவும்.' : 'Enter a valid payment amount.',
       )
@@ -105,7 +121,7 @@ export default function FeesPage() {
     }
     setBusy(true)
     try {
-      await repo.recordPayment({ feeId: payRow.record.id, amount, method: payMethod })
+      await repo.recordPayment({ feeId: payRow.record.id, amount, method: payMethod, requestId })
       const name = locale === 'ta' ? payRow.student.name_ta : payRow.student.name
       setPayRow(null)
       setPayAmount('')
@@ -137,12 +153,12 @@ export default function FeesPage() {
   return (
     <>
       <PageHeader
-        eyebrow={`${t('fee.term')} ${term} · ${SCHOOL.academic_year}`}
+        eyebrow={`${t('fee.term')} ${term} · ${school.academic_year}`}
         title={t('fee.title')}
         description={
           locale === 'ta'
-            ? 'கட்டண நிலையைப் பார்க்கவும், பணத்தைப் பதிவு செய்யவும், நிலுவையுள்ள குடும்பங்களுக்கு ஒரே தட்டலில் நினைவூட்டவும்.'
-            : 'See who has paid, record a payment, and remind every pending family in one tap.'
+            ? 'கட்டண நிலையைப் பார்க்கவும், பணத்தைப் பதிவு செய்யவும், நிலுவைத் தொகையைச் சரிபார்க்கவும்.'
+            : 'See who has paid, record a payment, and check outstanding balances.'
         }
         action={
           <Button onClick={remindAll} loading={busy} disabled={totals.unpaidCount === 0}>
@@ -348,7 +364,7 @@ export default function FeesPage() {
                       </Button>
                     )}
                     {r.record.amount_paid > 0 && (
-                      <Button size="sm" variant="ghost" onClick={() => setReceipt(r)}>
+                      <Button size="sm" variant="ghost" onClick={() => showReceipt(r)}>
                         <Printer size={14} aria-hidden />
                         {t('fee.receipt')}
                       </Button>
@@ -435,7 +451,7 @@ export default function FeesPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() => setReceipt(r)}
+                              onClick={() => showReceipt(r)}
                               aria-label={`${t('fee.receipt')} — ${r.student.name}`}
                             >
                               <Printer size={14} aria-hidden />
@@ -531,7 +547,7 @@ export default function FeesPage() {
       <Modal
         open={Boolean(receipt)}
         onClose={() => setReceipt(null)}
-        title={t('fee.receipt')}
+        title={locale === 'ta' ? 'கட்டண விவரங்கள்' : 'Payment history'}
         wide
         footer={
           <>
@@ -545,30 +561,31 @@ export default function FeesPage() {
           </>
         }
       >
+        {history.length > 0 && <Field label={locale === 'ta' ? 'ரசீதைத் தேர்வு செய்க' : 'Choose a payment'}><Select className="no-print" value={selectedPayment?.id ?? ''} onChange={e => selectPayment(history.find(p => p.id === e.target.value) ?? null)}>{history.map(p => <option value={p.id} key={p.id}>P-{p.receipt_no} · {formatDate(p.recorded_at)} · {formatINR(p.amount)}</option>)}</Select></Field>}
         {receipt && (
           <div className="print-area rounded-md border border-line p-5 text-ink">
             <div className="border-b border-line pb-3 text-center">
-              <div className="font-display text-lg font-bold">{SCHOOL.name}</div>
-              <div className="text-xs text-ink-2">{SCHOOL.address}</div>
+              <div className="font-display text-lg font-bold">{school.name}</div>
+              <div className="text-xs text-ink-2">{school.address}</div>
               <div className="font-mono text-2xs text-ink-3">
-                {SCHOOL.phone} · UDISE {SCHOOL.udise_code}
+                {school.phone} · UDISE {school.udise_code}
               </div>
             </div>
 
             <div className="py-3 text-center font-mono text-xs uppercase tracking-[0.2em]">
-              Fee Receipt
+              {selectedPayment ? t('fee.receipt') : (locale === 'ta' ? 'பருவக் கட்டண விவரம்' : 'Term payment summary')}
             </div>
 
             <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
               {[
-                [t('fee.receipt'), receipt.record.receipt_no ?? '—'],
-                [t('common.date'), receipt.record.paid_on ? formatDate(receipt.record.paid_on) : '—'],
+                [t('fee.receipt'), selectedPayment ? 'P-' + selectedPayment.receipt_no : receipt.record.receipt_no ?? '—'],
+                [t('common.date'), selectedPayment ? formatDate(selectedPayment.recorded_at) : receipt.record.paid_on ? formatDate(receipt.record.paid_on) : '—'],
                 [t('common.name'), receipt.student.name],
                 [t('stu.admissionNo'), receipt.student.admission_no],
                 [t('common.class'), receipt.section.label],
                 [t('stu.father'), receipt.student.father_name],
                 [t('fee.term'), `${t('fee.term')} ${receipt.record.term}`],
-                [locale === 'ta' ? 'முறை' : 'Method', receipt.record.method ?? '—'],
+                [locale === 'ta' ? 'முறை' : 'Method', selectedPayment?.method ?? receipt.record.method ?? '—'],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3 border-b border-line py-1.5">
                   <dt className="text-ink-3">{k}</dt>
@@ -584,19 +601,19 @@ export default function FeesPage() {
               </div>
               <div className="tabular flex justify-between border-t border-line pt-2 text-base font-bold">
                 <span>{t('fee.paid')}</span>
-                <span className="text-leaf">{formatINR(receipt.record.amount_paid)}</span>
+                <span className="text-leaf">{formatINR(selectedPayment?.amount ?? receipt.record.amount_paid)}</span>
               </div>
-              {receipt.record.amount_paid < receipt.record.amount_due && (
+              {(selectedPayment?.balance_after ?? (receipt.record.amount_due - receipt.record.amount_paid)) > 0 && (
                 <div className="tabular flex justify-between text-danger">
                   <span>{t('fee.outstanding')}</span>
-                  <span>{formatINR(receipt.record.amount_due - receipt.record.amount_paid)}</span>
+                  <span>{formatINR(selectedPayment?.balance_after ?? (receipt.record.amount_due - receipt.record.amount_paid))}</span>
                 </div>
               )}
             </div>
 
             <div className="mt-10 flex justify-between text-2xs text-ink-3">
               <span>
-                {locale === 'ta' ? 'கணினியால் உருவாக்கப்பட்ட ரசீது' : 'Computer-generated receipt'}
+                {locale === 'ta' ? 'கணினியால் உருவாக்கப்பட்ட ரசீது' : 'School office record'}
               </span>
               <span className="border-t border-line pt-1">
                 {locale === 'ta' ? 'அலுவலகக் கையொப்பம்' : 'Office signature'}

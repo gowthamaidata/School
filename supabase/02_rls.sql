@@ -43,22 +43,20 @@ drop policy if exists profiles_read on profiles;
 create policy profiles_read on profiles
   for select using (
     id = auth.uid()                                   -- always see yourself
-    or (school_id = current_school_id() and is_staff())
+    or (school_id = current_school_id() and is_office())
   );
 
 drop policy if exists profiles_self_update on profiles;
-create policy profiles_self_update on profiles
-  for update using (id = auth.uid());
+-- Identity, role and activation changes require a privileged workflow.
 
 drop policy if exists profiles_office_manage on profiles;
-create policy profiles_office_manage on profiles
-  for all using (school_id = current_school_id() and is_office())
-  with check (school_id = current_school_id() and is_office());
+
 
 -- ── sections & subjects (reference data) ──────────────────────────
 drop policy if exists sections_read on sections;
 create policy sections_read on sections
-  for select using (school_id = current_school_id());
+  for select using (school_id = current_school_id() and
+    (is_office() or teaches_section(id) or guards_section(id)));
 
 drop policy if exists sections_manage on sections;
 create policy sections_manage on sections
@@ -80,7 +78,7 @@ drop policy if exists students_read on students;
 create policy students_read on students
   for select using (
     school_id = current_school_id()
-    and (is_staff() or guards_student(id))
+    and (is_office() or teaches_section(section_id) or guards_student(id))
   );
 
 drop policy if exists students_manage on students;
@@ -92,8 +90,8 @@ create policy students_manage on students
 drop policy if exists guardians_read on guardians;
 create policy guardians_read on guardians
   for select using (
-    profile_id = auth.uid()
-    or (school_id = current_school_id() and is_staff())
+    (profile_id = auth.uid() and school_id = current_school_id())
+    or (school_id = current_school_id() and is_office())
   );
 
 drop policy if exists guardians_manage on guardians;
@@ -106,14 +104,14 @@ drop policy if exists attendance_read on attendance;
 create policy attendance_read on attendance
   for select using (
     school_id = current_school_id()
-    and (is_staff() or guards_student(student_id))
+    and (is_office() or teaches_section(section_id) or guards_student(student_id))
   );
 
 -- Office staff may correct any class. A teacher may only write their own.
 drop policy if exists attendance_write_office on attendance;
 create policy attendance_write_office on attendance
-  for all using (school_id = current_school_id() and is_office())
-  with check (school_id = current_school_id() and is_office());
+  for all using (school_id = current_school_id() and current_role_name() in ('correspondent','principal'))
+  with check (school_id = current_school_id() and current_role_name() in ('correspondent','principal'));
 
 drop policy if exists attendance_write_teacher on attendance;
 create policy attendance_write_teacher on attendance
@@ -143,7 +141,7 @@ drop policy if exists fee_records_read on fee_records;
 create policy fee_records_read on fee_records
   for select using (
     school_id = current_school_id()
-    and (is_office() or guards_student(student_id))
+    and (is_office() or (current_role_name() = 'parent' and guards_student(student_id)))
   );
 
 drop policy if exists fee_records_manage on fee_records;
@@ -154,7 +152,7 @@ create policy fee_records_manage on fee_records
 -- ── exams & marks ─────────────────────────────────────────────────
 drop policy if exists exams_read on exams;
 create policy exams_read on exams
-  for select using (school_id = current_school_id());
+  for select using (school_id = current_school_id() and (is_staff() or published));
 
 drop policy if exists exams_manage on exams;
 create policy exams_manage on exams
@@ -167,7 +165,7 @@ create policy marks_read on marks
   for select using (
     school_id = current_school_id()
     and (
-      is_staff()
+      is_office() or exists (select 1 from students s where s.id = student_id and teaches_section(s.section_id))
       or (
         guards_student(student_id)
         and exists (select 1 from exams e where e.id = exam_id and e.published)
@@ -177,8 +175,8 @@ create policy marks_read on marks
 
 drop policy if exists marks_write_office on marks;
 create policy marks_write_office on marks
-  for all using (school_id = current_school_id() and is_office())
-  with check (school_id = current_school_id() and is_office());
+  for all using (school_id = current_school_id() and current_role_name() in ('correspondent','principal'))
+  with check (school_id = current_school_id() and current_role_name() in ('correspondent','principal'));
 
 drop policy if exists marks_write_teacher on marks;
 create policy marks_write_teacher on marks
@@ -203,7 +201,10 @@ create policy marks_write_teacher on marks
 -- Everyone in the school reads them; only office staff send them.
 drop policy if exists announcements_read on announcements;
 create policy announcements_read on announcements
-  for select using (school_id = current_school_id());
+  for select using (school_id = current_school_id() and (is_staff() or
+    ('portal' = any(channels) and exists (select 1 from sections sec
+      where guards_section(sec.id) and (announcements.section_id is null or announcements.section_id = sec.id)
+        and (announcements.standard is null or announcements.standard = sec.standard)))));
 
 drop policy if exists announcements_manage on announcements;
 create policy announcements_manage on announcements
@@ -218,8 +219,7 @@ create policy audit_read on audit_log
   for select using (school_id = current_school_id() and is_office());
 
 drop policy if exists audit_insert on audit_log;
-create policy audit_insert on audit_log
-  for insert with check (school_id = current_school_id());
+-- Audit events are inserted by trusted database functions.
 
 -- ═══════════════════════════════════════════════════════════════════
 --  Sanity check after running this file:
@@ -244,13 +244,13 @@ drop policy if exists homework_read on homework;
 create policy homework_read on homework
   for select using (
     school_id = current_school_id()
-    and (is_staff() or guards_section(section_id))
+    and (current_role_name() in ('correspondent','principal') or teaches_section(section_id) or guards_section(section_id))
   );
 
 drop policy if exists homework_write_office on homework;
 create policy homework_write_office on homework
-  for all using (school_id = current_school_id() and is_office())
-  with check (school_id = current_school_id() and is_office());
+  for all using (school_id = current_school_id() and current_role_name() in ('correspondent','principal'))
+  with check (school_id = current_school_id() and current_role_name() in ('correspondent','principal'));
 
 drop policy if exists homework_write_teacher on homework;
 create policy homework_write_teacher on homework
@@ -260,3 +260,12 @@ create policy homework_write_teacher on homework
   with check (
     school_id = current_school_id() and teaches_section(section_id)
   );
+
+-- RLS governs row operations. Remove broad default grants that operate on whole tables.
+do $$ declare name text; begin
+  foreach name in array array['schools','profiles','sections','subjects','students','guardians','attendance','fee_structures','fee_records','exams','marks','announcements','audit_log','homework'] loop
+    execute format('revoke all on public.%I from anon',name);
+    execute format('revoke truncate, trigger, references on public.%I from authenticated',name);
+  end loop;
+end $$;
+revoke insert,update,delete on public.profiles, public.audit_log from authenticated;

@@ -28,17 +28,7 @@ export const SCHOOL: School = {
 Change those and the name flows through the sidebar, the sign-in screen, the
 report card letterhead and the fee receipt.
 
-For a **deployed** demo you can override the two most visible fields without
-touching code, via environment variables in Vercel:
-
-```bash
-NEXT_PUBLIC_SCHOOL_NAME=St. Joseph's Matriculation School
-NEXT_PUBLIC_SCHOOL_CITY=Madurai
-```
-
-Useful when you want two demo links for two different prospects off one repo.
-
----
+School data for a private deployment comes from the authenticated tenant. In demo mode the school name and city can be overridden for workspace pages with NEXT_PUBLIC_SCHOOL_NAME and NEXT_PUBLIC_SCHOOL_CITY. The public role picker uses the fictional seed identity.
 
 ## Colours
 

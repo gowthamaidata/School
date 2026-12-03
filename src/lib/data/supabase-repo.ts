@@ -22,8 +22,8 @@
 import { gradeFor, pct, todayISO } from '@/lib/utils'
 import { getSupabase, unwrap } from './supabase-client'
 import type {
-  Announcement, AttendanceRecord, AttendanceStatus, AttendanceSummary,
-  ClassAttendanceRow, ClassSection, DashboardStats, Exam, FeeRecord, Homework,
+  Admission, Announcement, AttendanceRecord, AttendanceStatus, AttendanceSummary,
+  ClassAttendanceRow, ClassSection, DashboardStats, Exam, FeeRecord, FeePayment, Homework,
   HomeworkCoverageRow, Mark, School, SessionUser, Staff, Student, Subject,
 } from './types'
 
@@ -78,6 +78,7 @@ export const supabaseRepo = {
       phone: (r.phone as string) ?? '',
       email: (r.email as string) ?? '',
       address: (r.address as string) ?? '',
+      current_term: Number(r.current_term),
       academic_year: r.academic_year as string,
       udise_code: (r.udise_code as string) ?? '',
       logo_text: (r.logo_text as string) ?? 'TN',
@@ -107,7 +108,7 @@ export const supabaseRepo = {
 
   async getStaff(): Promise<Staff[]> {
     const [profiles, sections] = await Promise.all([
-      sb().from('profiles').select('*').neq('role', 'parent').order('full_name'),
+      sb().from('profiles').select('*').in('role', ['teacher','admin','principal','correspondent']).order('full_name'),
       sb().from('sections').select('id, class_teacher_id'),
     ])
 
@@ -124,6 +125,12 @@ export const supabaseRepo = {
   },
 
   /* ── Students ────────────────────────────────────────── */
+  async admitStudent(input: Admission): Promise<string> {
+    const { data, error } = await sb().rpc('admit_student', { ...input })
+    if (error) throw error
+    return data as string
+  },
+
   async getStudents(filter?: {
     sectionId?: string
     standard?: number
@@ -133,7 +140,7 @@ export const supabaseRepo = {
 
     if (filter?.sectionId) q = q.eq('section_id', filter.sectionId)
     if (filter?.query) {
-      const term = filter.query.replace(/[%,]/g, '')
+      const term = filter.query.replace(/[^\p{L}\p{M}\p{N} .-]/gu, '').slice(0, 80)
       q = q.or(
         [
           `name.ilike.%${term}%`,
@@ -235,7 +242,7 @@ export const supabaseRepo = {
     const rows = unwrap(
       await sb()
         .from('attendance_summary')
-        .select('*, students(*), students(sections(*))')
+        .select('*, students(*, sections(*))')
         .lt('percentage', threshold)
         .order('percentage', { ascending: true })
         .limit(100),
@@ -332,31 +339,14 @@ export const supabaseRepo = {
     ) as FeeRecord[]
   },
 
-  async recordPayment(input: { feeId: string; amount: number; method: string }) {
-    const existing = unwrap(
-      await sb().from('fee_records').select('*').eq('id', input.feeId).limit(1),
-    ) as FeeRecord[]
-    const rec = existing[0]
-    if (!rec) return null
+  async getFeePayments(feeId: string): Promise<FeePayment[]> {
+    return unwrap(await sb().from('fee_payments').select('id, fee_id, amount, method, recorded_at, balance_after, receipt_no')
+      .eq('fee_id', feeId).order('recorded_at', { ascending: false })) as FeePayment[]
+  },
 
-    const paid = Math.min(rec.amount_due, Number(rec.amount_paid) + input.amount)
-
-    // status is set by the fee_status_trigger in 01_schema.sql, not here —
-    // that keeps "paid" from ever disagreeing with the amount.
-    const updated = unwrap(
-      await sb()
-        .from('fee_records')
-        .update({
-          amount_paid: paid,
-          paid_on: todayISO(),
-          method: input.method,
-          receipt_no: rec.receipt_no ?? `RC${Date.now().toString().slice(-6)}`,
-        })
-        .eq('id', input.feeId)
-        .select('*'),
-    ) as FeeRecord[]
-
-    return updated[0] ?? null
+  async recordPayment(input: { feeId: string; amount: number; method: string; requestId: string }): Promise<void> {
+    const { error } = await sb().rpc('collect_fee', { fee: input.feeId, payment: input.amount, mode: input.method, request_id: input.requestId })
+    if (error) throw error
   },
 
   async sendFeeReminders(term: number): Promise<number> {
@@ -425,7 +415,7 @@ export const supabaseRepo = {
 
     const section = sections.find((s) => s.id === student.section_id)
     const exam = exams.find((e) => e.id === examId)
-    if (!section || !exam) return null
+    if (!section || !exam || !exam.standards.includes(section.standard)) return null
 
     const myMarks = unwrap(marks) as Mark[]
     const mySubjects = subjects.filter((s) => s.standards.includes(section.standard))
@@ -436,6 +426,7 @@ export const supabaseRepo = {
       return {
         subject: sub,
         obtained,
+        absent: m?.absent ?? false,
         max: sub.max_marks,
         grade: obtained === null ? '—' : gradeFor((obtained / sub.max_marks) * 100),
         passed: obtained !== null && obtained >= sub.pass_marks,
@@ -444,7 +435,8 @@ export const supabaseRepo = {
 
     const attempted = rows.filter((r) => r.obtained !== null)
     const total = attempted.reduce((s, r) => s + (r.obtained ?? 0), 0)
-    const maxTotal = attempted.reduce((s, r) => s + r.max, 0)
+    const complete = rows.length > 0 && rows.every(row => row.absent || row.obtained !== null)
+    const maxTotal = rows.reduce((s, r) => s + r.max, 0)
     const percentage = maxTotal ? Math.round((total / maxTotal) * 1000) / 10 : 0
 
     // Rank within the section.
@@ -478,10 +470,11 @@ export const supabaseRepo = {
       total,
       maxTotal,
       percentage,
-      grade: gradeFor(percentage),
+      complete,
+      grade: complete ? gradeFor(percentage) : '—',
       rank: rank || classmates.length,
       classSize: classmates.length,
-      passed: rows.every((r) => r.obtained === null || r.passed),
+      passed: complete && rows.every(r => r.passed),
       attendance: summary,
       classTeacher: staff.find((s) => s.id === section.class_teacher_id)?.name ?? '—',
     }
@@ -492,6 +485,15 @@ export const supabaseRepo = {
     let q = sb().from('announcements').select('*').order('sent_at', { ascending: false })
     if (limit) q = q.limit(limit)
     return unwrap(await q) as Announcement[]
+  },
+
+  async getAnnouncementsForStudent(student: Student): Promise<Announcement[]> {
+    const { data, error } = await sb().from('sections').select('standard').eq('id', student.section_id).single()
+    if (error) throw error
+    return unwrap(await sb().from('announcements').select('*').contains('channels', ['portal'])
+      .or('section_id.is.null,section_id.eq.' + student.section_id)
+      .or('standard.is.null,standard.eq.' + Number(data.standard))
+      .order('sent_at', { ascending: false }).limit(5)) as Announcement[]
   },
 
   async sendAnnouncement(input: {
@@ -537,59 +539,18 @@ export const supabaseRepo = {
 
   /* ── Dashboard ───────────────────────────────────────── */
   async getDashboardStats(date = todayISO()): Promise<DashboardStats> {
-    const school = await this.getSchool()
-    const currentTerm = Number(process.env.NEXT_PUBLIC_CURRENT_TERM ?? '1') || 1
-
-    const [studentCount, todayRows, feeRows, sections, lowRows] = await Promise.all([
-      sb().from('students').select('id', { count: 'exact', head: true }).eq('active', true),
-      sb().from('attendance').select('status, section_id').eq('date', date),
-      sb().from('fee_records').select('amount_due, amount_paid, status').eq('term', currentTerm),
-      this.getSections(),
-      sb().from('attendance_summary').select('student_id', { count: 'exact', head: true }).lt('percentage', 75),
-    ])
-
-    const att = unwrap(todayRows) as { status: AttendanceStatus; section_id: string }[]
-    const present = att.filter((r) => r.status !== 'absent').length
-    const absent = att.filter((r) => r.status === 'absent').length
-
-    const fees = unwrap(feeRows) as { amount_due: number; amount_paid: number; status: string }[]
-    const collected = fees.reduce((s, f) => s + Number(f.amount_paid), 0)
-    const target = fees.reduce((s, f) => s + Number(f.amount_due), 0)
-
-    return {
-      total_students: studentCount.count ?? 0,
-      present_today: present,
-      absent_today: absent,
-      attendance_pct: att.length ? pct(present, att.length) : 0,
-      sections_marked: new Set(att.map((r) => r.section_id)).size,
-      sections_total: sections.length,
-      fees_collected: collected,
-      fees_target: target || school.term_fee_target,
-      fees_outstanding: target - collected,
-      collection_pct: pct(collected, target),
-      defaulter_count: fees.filter((f) => f.status !== 'paid').length,
-      low_attendance_count: lowRows.count ?? 0,
-    }
+    const { data, error } = await sb().rpc('school_day_summary', { school_day: date })
+    if (error || !data) throw new Error('Dashboard unavailable')
+    return data as DashboardStats
   },
 
   async getCollectionTrend(): Promise<{ month: string; amount: number }[]> {
-    const rows = unwrap(
-      await sb().from('fee_records').select('paid_on, amount_paid').not('paid_on', 'is', null),
-    ) as { paid_on: string; amount_paid: number }[]
-
-    const buckets = new Map<string, number>()
-    for (const r of rows) {
-      const key = r.paid_on.slice(0, 7)
-      buckets.set(key, (buckets.get(key) ?? 0) + Number(r.amount_paid))
-    }
-
-    return Array.from(buckets.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-6)
-      .map(([month, amount]) => ({
-        month: new Date(`${month}-01`).toLocaleDateString('en-IN', { month: 'short' }),
-        amount,
-      }))
+    const { data, error } = await sb().rpc('collection_months')
+    if (error) throw error
+    return ((data ?? []) as { month_key: string; amount: number }[]).reverse().map(row => ({
+      month: new Date(row.month_key + '-01').toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' }),
+      amount: Number(row.amount),
+    }))
   },
 
   /** In Supabase mode people sign in for real, so there are no demo users. */
@@ -598,13 +559,13 @@ export const supabaseRepo = {
   },
 
   /* ── Real auth ───────────────────────────────────────── */
-  async signInWithPassword(email: string, password: string): Promise<SessionUser> {
-    const { data, error } = await sb().auth.signInWithPassword({ email, password })
+  async currentUser(): Promise<SessionUser> {
+    const { data, error } = await sb().auth.getUser()
     if (error) throw new Error(error.message)
     if (!data.user) throw new Error('Sign-in returned no user')
 
     const profiles = unwrap(
-      await sb().from('profiles').select('*').eq('id', data.user.id).limit(1),
+      await sb().from('profiles').select('*').eq('id', data.user.id).eq('active', true).limit(1),
     ) as Record<string, unknown>[]
     const p = profiles[0]
     if (!p) throw new Error('Signed in, but this account has no profile row yet.')
@@ -614,9 +575,9 @@ export const supabaseRepo = {
     ) as { id: string }[]
 
     let studentId: string | undefined
-    if (p.role === 'parent') {
+    if (p.role === 'parent' || p.role === 'student') {
       const wards = unwrap(
-        await sb().from('guardians').select('student_id').eq('profile_id', data.user.id).limit(1),
+        await sb().from('guardians').select('student_id').eq('profile_id', data.user.id).order('student_id').limit(1),
       ) as { student_id: string }[]
       studentId = wards[0]?.student_id
     }

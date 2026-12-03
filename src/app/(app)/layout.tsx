@@ -1,5 +1,5 @@
-import { AppShell } from '@/components/app-shell'
+import { SchoolWorkspace } from '@/components/school-workspace'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <AppShell>{children}</AppShell>
+  return <SchoolWorkspace>{children}</SchoolWorkspace>
 }

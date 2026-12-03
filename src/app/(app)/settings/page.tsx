@@ -1,11 +1,13 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useEffect, useState } from 'react'
 import { Check, Database, Download, Languages, Moon, School, Smartphone, Sun } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
-import { DATA_MODE, IS_DEMO, SCHOOL } from '@/lib/data/repository'
+import { DATA_MODE, IS_DEMO } from '@/lib/data/repository'
 import { LOCALES } from '@/lib/i18n/dictionary'
 import { Badge, Button, Card, CardHeader, PageHeader } from '@/components/ui'
 
@@ -16,6 +18,7 @@ interface InstallPromptEvent extends Event {
 }
 
 export default function SettingsPage() {
+  const { school } = useSchoolData()
   const { t, locale, setLocale, theme, setTheme } = usePrefs()
   const { user } = useSession()
 
@@ -49,12 +52,12 @@ export default function SettingsPage() {
   }
 
   const schoolRows: [string, string][] = [
-    [t('common.name'), locale === 'ta' ? SCHOOL.name_ta : SCHOOL.name],
+    [t('common.name'), locale === 'ta' ? school.name_ta : school.name],
     [locale === 'ta' ? 'வாரியம்' : 'Board', 'Matriculation'],
-    [locale === 'ta' ? 'முகவரி' : 'Address', SCHOOL.address],
-    [t('common.phone'), SCHOOL.phone],
-    ['UDISE', SCHOOL.udise_code],
-    [t('rc.academicYear'), SCHOOL.academic_year],
+    [locale === 'ta' ? 'முகவரி' : 'Address', school.address],
+    [t('common.phone'), school.phone],
+    ['UDISE', school.udise_code],
+    [t('rc.academicYear'), school.academic_year],
   ]
 
   return (

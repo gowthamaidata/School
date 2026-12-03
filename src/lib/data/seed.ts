@@ -8,7 +8,7 @@
  * switching NEXT_PUBLIC_DATA_MODE to "supabase".
  */
 
-import { seededRandom } from '@/lib/utils'
+import { seededRandom, todayISO } from '@/lib/utils'
 import type {
   Announcement,
   AttendanceRecord,
@@ -100,6 +100,7 @@ export const SCHOOL: School = {
   phone: '0422 246 8800',
   email: 'office@thamizhnilam.demo',
   address: '14, Trichy Road, Ramanathapuram, Coimbatore — 641045',
+  current_term: 2,
   academic_year: '2026–2027',
   udise_code: '33091200000',
   logo_text: 'TN',
@@ -305,10 +306,10 @@ export const ATTENDANCE_SUMMARY: Record<string, AttendanceSummary> = (() => {
 /** School days going back from today, skipping Sundays. */
 export function recentSchoolDays(count: number, from = new Date()): string[] {
   const days: string[] = []
-  const d = new Date(from)
+  const d = new Date(todayISO(from))
   while (days.length < count) {
-    if (d.getDay() !== 0) days.push(d.toISOString().slice(0, 10))
-    d.setDate(d.getDate() - 1)
+    if (d.getUTCDay() !== 0) days.push(d.toISOString().slice(0, 10))
+    d.setUTCDate(d.getUTCDate() - 1)
   }
   return days
 }
@@ -353,7 +354,7 @@ function termFeeFor(standard: number): number {
   return 21500
 }
 
-export const CURRENT_TERM = 2
+export const CURRENT_TERM = SCHOOL.current_term
 
 export const FEE_STRUCTURES: FeeStructure[] = (() => {
   const out: FeeStructure[] = []
@@ -682,7 +683,7 @@ export const HOMEWORK: Homework[] = (() => {
         // Due the next school day, except weekend work which gets an extra day.
         const assigned = new Date(day)
         const due = new Date(assigned)
-        due.setDate(due.getDate() + (assigned.getDay() === 6 ? 2 : 1))
+        due.setDate(due.getDate() + (assigned.getUTCDay() === 6 ? 2 : 1))
 
         const teacher =
           STAFF.filter((s) => s.role === 'teacher' && s.subjects.includes(subject.name))[0] ??

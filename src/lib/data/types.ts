@@ -6,7 +6,7 @@
  * never read a row belonging to school B — enforced in the database, not the UI.
  */
 
-export type Role = 'principal' | 'correspondent' | 'admin' | 'teacher' | 'parent'
+export type Role = 'principal' | 'correspondent' | 'admin' | 'teacher' | 'parent' | 'student'
 
 export type Board = 'matriculation' | 'cbse' | 'state' | 'icse'
 
@@ -27,6 +27,7 @@ export interface School {
   phone: string
   email: string
   address: string
+  current_term: number
   academic_year: string
   /** UDISE+ code — every recognised Indian school has one. */
   udise_code: string
@@ -72,11 +73,12 @@ export interface Student {
   name_ta: string
   roll_no: number
   section_id: string
-  gender: 'M' | 'F'
+  gender: 'M' | 'F' | 'O' | null
   dob: string
   blood_group: string
   father_name: string
   mother_name: string
+  guardian_name?: string
   guardian_phone: string
   guardian_email: string
   address: string
@@ -116,6 +118,16 @@ export interface FeeStructure {
   label: string
   amount: number
   due_date: string
+}
+
+export interface FeePayment {
+  id: string
+  fee_id: string
+  amount: number
+  method: string
+  recorded_at: string
+  balance_after: number
+  receipt_no: number
 }
 
 export interface FeeRecord {
@@ -250,4 +262,14 @@ export interface ClassAttendanceRow {
   absent: number
   percentage: number
   marked: boolean
+}
+
+export interface Admission {
+  section: string
+  admission: string
+  pupil: string
+  tamil_name: string
+  birth_date: string
+  guardian: string
+  phone: string
 }

@@ -1,3 +1,7 @@
+# Historical homework module release
+
+The text below describes an earlier demo snapshot. For the current deployment procedure, permissions and rehearsal use [the README](README.md) and [product review](docs/PRODUCT_REVIEW.md).
+
 # Homework module — what changed
 
 Extract this zip **over your existing repo folder**, keeping the folder

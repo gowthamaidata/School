@@ -1,12 +1,15 @@
 'use client'
 
+import { useSession } from '@/lib/auth/session'
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useEffect, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Printer } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
-import { repo, SCHOOL } from '@/lib/data/repository'
+import { repo } from '@/lib/data/repository'
 import type { Exam } from '@/lib/data/types'
 import { formatDate, ordinal } from '@/lib/utils'
 import { Badge, Button, Card, Select, Skeleton } from '@/components/ui'
@@ -14,12 +17,15 @@ import { Badge, Button, Card, Select, Skeleton } from '@/components/ui'
 type Report = NonNullable<Awaited<ReturnType<typeof repo.getReportCard>>>
 
 function ReportCardInner() {
+  const { user } = useSession()
+  const family = user?.role === 'student' || user?.role === 'parent'
+  const { school } = useSchoolData()
   const { t, locale } = usePrefs()
   const params = useParams<{ id: string }>()
   const search = useSearchParams()
 
   const [exams, setExams] = useState<Exam[]>([])
-  const [examId, setExamId] = useState(search.get('exam') ?? '')
+  const [examId, setExamId] = useState('')
   const [report, setReport] = useState<Report | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -27,11 +33,12 @@ function ReportCardInner() {
     repo.getExams().then((e) => {
       const published = e.filter((x) => x.published)
       setExams(published)
-      setExamId((current) => current || published[0]?.id || '')
+      setExamId(published.find(x => x.id === search.get('exam'))?.id ?? published[0]?.id ?? '')
+      if (!published.length) setLoading(false)
     })
     // Runs once on mount only — this loads the exam list, it must not
     // re-run every time the user picks a different exam in the dropdown.
-  }, [])
+  }, [search])
 
   useEffect(() => {
     if (!examId) return
@@ -42,12 +49,13 @@ function ReportCardInner() {
         setReport(r)
         setLoading(false)
       }
-    })
+    }).catch(() => { if (alive) { setReport(null); setLoading(false) } })
     return () => {
       alive = false
     }
   }, [params.id, examId])
 
+  if (!loading && !report) return <p role="status">{locale === 'ta' ? 'மதிப்பெண் அட்டை கிடைக்கவில்லை.' : 'No published report is available for this student.'}</p>
   if (loading || !report) {
     return (
       <div className="space-y-3">
@@ -60,29 +68,15 @@ function ReportCardInner() {
   const { student, section, exam, rows, total, maxTotal, percentage, grade, rank, classSize } = report
   const attendancePct = report.attendance?.percentage ?? 0
 
-  const remark =
-    percentage >= 85
-      ? locale === 'ta'
-        ? 'சிறப்பான செயல்பாடு. இதே முனைப்புடன் தொடரவும்.'
-        : 'Excellent performance. Keep up this consistency.'
-      : percentage >= 70
-        ? locale === 'ta'
-          ? 'நல்ல முன்னேற்றம். மேலும் கவனம் செலுத்தினால் சிறப்பாக இருக்கும்.'
-          : 'Good progress. A little more focus will lift these further.'
-        : percentage >= 50
-          ? locale === 'ta'
-            ? 'திருப்திகரம். பலவீனமான பாடங்களில் கூடுதல் பயிற்சி தேவை.'
-            : 'Satisfactory. Needs extra practice in the weaker subjects.'
-          : locale === 'ta'
-            ? 'கூடுதல் கவனமும் வீட்டுப் பயிற்சியும் தேவை. பெற்றோர் ஆசிரியரைச் சந்திக்கவும்.'
-            : 'Needs sustained attention and home support. Please meet the class teacher.'
+  const pending = locale === 'ta' ? 'பதிவு நிலுவை' : 'Pending entry'
+  const remark = locale === 'ta' ? 'ஆசிரியர் குறிப்புகளுக்கு' : 'For teacher comments'
 
   return (
     <>
       {/* ── Controls (hidden on print) ──────────────────── */}
       <div className="no-print">
         <Link
-          href={`/students/${student.id}`}
+          href={family ? '/parent' : `/students/${student.id}`}
           className="mb-4 inline-flex items-center gap-1.5 rounded-pill py-1 text-xs font-semibold text-ink-3 ring-focus transition-colors hover:text-forest"
         >
           <ArrowLeft size={14} aria-hidden />
@@ -119,20 +113,20 @@ function ReportCardInner() {
         <header className="border-b-2 border-forest pb-4 text-center">
           <div className="flex items-center justify-center gap-3">
             <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-forest font-display text-base font-bold text-white">
-              {SCHOOL.logo_text}
+              {school.logo_text}
             </span>
             <div>
               <h2 className="font-display text-xl font-bold leading-tight text-ink">
-                {locale === 'ta' ? SCHOOL.name_ta : SCHOOL.name}
+                {locale === 'ta' ? school.name_ta : school.name}
               </h2>
-              <p className="text-xs text-ink-2">{SCHOOL.address}</p>
+              <p className="text-xs text-ink-2">{school.address}</p>
               <p className="font-mono text-2xs text-ink-3">
-                {SCHOOL.phone} · UDISE {SCHOOL.udise_code}
+                {school.phone} · UDISE {school.udise_code}
               </p>
             </div>
           </div>
           <div className="mt-3 inline-block border border-line px-4 py-1 font-mono text-xs uppercase tracking-[0.18em] text-ink-2">
-            {t('rc.progressReport')} · {t('rc.academicYear')} {SCHOOL.academic_year}
+            {t('rc.progressReport')} · {t('rc.academicYear')} {school.academic_year}
           </div>
         </header>
 
@@ -187,7 +181,7 @@ function ReportCardInner() {
                     {r.max}
                   </td>
                   <td className="tabular border border-line px-3 py-1.5 text-center font-semibold text-ink">
-                    {r.obtained ?? t('exam.absent')}
+                    {r.obtained ?? (r.absent ? t('exam.absent') : pending)}
                   </td>
                   <td className="border border-line px-3 py-1.5 text-center font-mono text-xs">
                     {r.grade}
@@ -221,7 +215,7 @@ function ReportCardInner() {
                     report.passed ? 'text-leaf' : 'text-danger'
                   }`}
                 >
-                  {report.passed ? t('rc.pass') : t('rc.fail')}
+                  {!report.complete ? pending : report.passed ? t('rc.pass') : t('rc.fail')}
                 </td>
               </tr>
             </tbody>
@@ -231,8 +225,8 @@ function ReportCardInner() {
         {/* Summary strip */}
         <section className="grid grid-cols-2 gap-2 border-y border-line py-3 sm:grid-cols-4">
           {[
-            { label: t('rc.percentage'), value: `${percentage}%` },
-            { label: t('exam.rank'), value: `${ordinal(rank)} / ${classSize}` },
+            { label: t('rc.percentage'), value: report.complete ? `${percentage}%` : '—' },
+            ...(!family && report.complete ? [{ label: t('exam.rank'), value: `${ordinal(rank)} / ${classSize}` }] : []),
             { label: t('exam.grade'), value: grade },
             {
               label: t('rc.daysPresent'),

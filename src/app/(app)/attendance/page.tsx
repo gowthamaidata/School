@@ -5,6 +5,7 @@ import { Check, CheckCheck, Clock3, MessageSquareText, RotateCcw, WifiOff, X } f
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
+import { leaveList } from '@/lib/data/leave'
 import { repo } from '@/lib/data/repository'
 import type { AttendanceStatus, ClassSection, Student } from '@/lib/data/types'
 import { cn, formatDate, todayISO } from '@/lib/utils'
@@ -15,7 +16,7 @@ import {
 
 type Marks = Record<string, AttendanceStatus>
 
-const QUEUE_KEY = 'palli.attendance.queue'
+
 
 /* The three states, in the order a teacher thinks about them. Present is
    first and largest because it is the answer ~90% of the time. */
@@ -55,6 +56,7 @@ export default function AttendancePage() {
   const [saving, setSaving] = useState(false)
   const [alreadyMarked, setAlreadyMarked] = useState(false)
   const [toast, setToast] = useState<{ msg: string; tone?: 'forest' | 'danger' } | null>(null)
+  const [approvedLeave, setApprovedLeave] = useState<string[]>([])
   const [online, setOnline] = useState(true)
   const [confirmAllOpen, setConfirmAllOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -84,6 +86,7 @@ export default function AttendancePage() {
   /* ── Load sections; default to the teacher's own class ─ */
   useEffect(() => {
     repo.getSections().then((secs) => {
+      secs = user?.role === 'teacher' ? secs.filter(s => user.section_ids?.includes(s.id)) : secs
       setSections(secs)
       const mine = user?.section_ids?.[0]
       setSectionId(mine && secs.some((s) => s.id === mine) ? mine : secs[0]?.id ?? '')
@@ -122,6 +125,24 @@ export default function AttendancePage() {
       alive = false
     }
   }, [sectionId, date])
+
+  useEffect(() => {
+    let active = true
+    setApprovedLeave([])
+    if (user && sectionId) {
+      async function loadApproved() {
+        const ids: string[] = []
+        for (let page = 0; active; page++) {
+          const batch = await leaveList(user!, 'approved', page, date, sectionId)
+          ids.push(...batch.map(row => row.student_id))
+          if (batch.length < 25) break
+        }
+        if (active) setApprovedLeave(ids)
+      }
+      void loadApproved().catch(() => { if (active) setToast({ msg: locale === 'ta' ? 'விடுப்புத் தகவல் கிடைக்கவில்லை' : 'Leave information unavailable', tone: 'danger' }) })
+    }
+    return () => { active = false }
+  }, [sectionId, date, user, locale])
 
   /* ── Stopwatch tick ─────────────────────────────────── */
   useEffect(() => {
@@ -208,25 +229,9 @@ export default function AttendancePage() {
     }))
 
     if (!online) {
-      // Queue locally; a real deployment flushes this from the service worker.
-      try {
-        const q = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]')
-        q.push({ sectionId, date, entries, markedBy: user.id })
-        localStorage.setItem(QUEUE_KEY, JSON.stringify(q))
-      } catch {
-        setSaving(false)
-        setToast({
-          msg:
-            locale === 'ta'
-              ? 'ஆஃப்லைன் சேமிப்பில் சிக்கல். இணையம் திரும்பும் போது மீண்டும் சமர்ப்பிக்கவும்.'
-              : 'Offline save failed. Please submit again when internet is back.',
-          tone: 'danger',
-        })
-        return
-      }
       setSaving(false)
-      setAlreadyMarked(true)
-      setToast({ msg: t('att.offlineNote') })
+      setFinalTime(null)
+      setToast({ msg: t('att.offlineNote'), tone: 'danger' })
       return
     }
 
@@ -242,7 +247,7 @@ export default function AttendancePage() {
         msg:
           absentees.length > 0
             ? `${t('att.submitted')} · ${absentees.length} ${
-                locale === 'ta' ? 'பெற்றோருக்கு அறிவிப்பு' : 'parents notified'
+                locale === 'ta' ? 'மாணவர்கள் வரவில்லை' : 'marked absent'
               }`
             : t('att.submitted'),
       })
@@ -264,8 +269,8 @@ export default function AttendancePage() {
         title={t('att.title')}
         description={
           locale === 'ta'
-            ? 'மாணவரின் பெயருக்கு அருகில் தட்டி வருகையைக் குறிக்கவும். சமர்ப்பித்ததும் வராதவர்களின் பெற்றோருக்குச் செய்தி செல்லும்.'
-            : 'Tap beside a name to mark. Parents of absent students are messaged the moment you submit.'
+            ? 'மாணவரின் பெயருக்கு அருகில் தட்டி வருகையைக் குறிக்கவும். அனைவரையும் குறித்த பின் சமர்ப்பிக்கவும்.'
+            : 'Tap beside a name to mark. Review approved leave and submit once everyone is marked.'
         }
       />
 
@@ -436,6 +441,7 @@ export default function AttendancePage() {
                       {locale === 'ta' ? s.name_ta : s.name}
                     </div>
                     <div className="truncate font-mono text-2xs text-ink-3">{s.admission_no}</div>
+                    {approvedLeave.includes(s.id) && <span className="text-xs text-forest-ink">{locale === 'ta' ? 'விடுப்பு அனுமதி' : 'Approved leave'}</span>}
                   </div>
 
                   {/* One control, three states — grouped so it reads as a

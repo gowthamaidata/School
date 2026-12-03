@@ -1,20 +1,23 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { AdmissionForm } from '@/components/admission-form'
+import { useSession } from '@/lib/auth/session'
 import Link from 'next/link'
-import { ChevronRight, Download, Phone, Upload, Users } from 'lucide-react'
+import { ChevronRight, Download, Phone, UserPlus, Users } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { repo } from '@/lib/data/repository'
 import type { ClassSection, Student } from '@/lib/data/types'
 import {
-  Avatar, Badge, Button, Card, CardHeader, Empty, Modal, PageHeader, Pagination,
+  Avatar, Badge, Button, Card, CardHeader, Empty, PageHeader, Pagination,
   SearchInput, Select, Skeleton, Table, Td, Th,
 } from '@/components/ui'
 
 const PAGE_SIZE = 40
 
 export default function StudentsPage() {
+  const { can, user } = useSession()
   const { t, locale } = usePrefs()
 
   const [students, setStudents] = useState<Student[]>([])
@@ -26,8 +29,8 @@ export default function StudentsPage() {
   const [page, setPage] = useState(0)
 
   useEffect(() => {
-    repo.getSections().then(setSections)
-  }, [])
+    repo.getSections().then(rows => setSections(user?.role === 'teacher' ? rows.filter(s => user.section_ids?.includes(s.id)) : rows))
+  }, [user])
 
   useEffect(() => {
     let alive = true
@@ -40,7 +43,7 @@ export default function StudentsPage() {
           .getStudents({ query: query || undefined, sectionId: sectionId || undefined })
           .then((s) => {
             if (!alive) return
-            setStudents(s)
+            setStudents(user?.role === 'teacher' ? s.filter(row => user.section_ids?.includes(row.section_id)) : s)
             setPage(0)
             setLoading(false)
           })
@@ -51,7 +54,7 @@ export default function StudentsPage() {
       alive = false
       clearTimeout(id)
     }
-  }, [query, sectionId])
+  }, [query, sectionId, user])
 
   const sectionMap = useMemo(
     () => Object.fromEntries(sections.map((s) => [s.id, s])),
@@ -76,7 +79,7 @@ export default function StudentsPage() {
         s.roll_no, s.gender, s.dob, s.father_name, s.mother_name,
         s.guardian_phone, s.address,
       ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .map((v) => `"${String(v ?? '').replace(/^(\s*[=+@-]|[\t\r])/, "'$1").replace(/"/g, '""')}"`)
         .join(','),
     )
     const blob = new Blob([[header.join(','), ...lines].join('\n')], {
@@ -106,10 +109,10 @@ export default function StudentsPage() {
               <Download size={15} aria-hidden />
               CSV
             </Button>
-            <Button size="sm" onClick={() => setImportOpen(true)}>
-              <Upload size={15} aria-hidden />
-              {t('stu.importExcel')}
-            </Button>
+            {can('manage_fees') && <Button size="sm" onClick={() => setImportOpen(true)}>
+              <UserPlus size={15} aria-hidden />
+              {locale === 'ta' ? 'மாணவர் சேர்க்கை' : 'Admit student'}
+            </Button>}
           </div>
         }
       />
@@ -310,48 +313,7 @@ export default function StudentsPage() {
         )}
       </Card>
 
-      {/* ── Import helper ───────────────────────────────── */}
-      <Modal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        title={t('stu.importExcel')}
-        wide
-        footer={
-          <Button variant="ghost" onClick={() => setImportOpen(false)}>
-            {t('common.close')}
-          </Button>
-        }
-      >
-        <div className="space-y-4 text-sm leading-relaxed text-ink-2">
-          <p>
-            {locale === 'ta'
-              ? 'உங்கள் தற்போதைய எக்செல் கோப்பை கீழ்க்கண்ட நெடுவரிசைகளுடன் CSV ஆக சேமித்து பதிவேற்றவும். முதல் வரி தலைப்பாக இருக்க வேண்டும்.'
-              : 'Save your existing Excel sheet as CSV with these columns and upload it. The first row must be the header.'}
-          </p>
-
-          <div className="thin-scroll well overflow-x-auto p-3">
-            <code className="whitespace-pre font-mono text-2xs leading-relaxed text-ink-2">
-              {`admission_no,name,name_tamil,class,section,roll_no,gender,dob,
-father_name,mother_name,guardian_phone,address,blood_group
-
-TN260001,Aravind M,அரவிந்த் மு,8,A,1,M,2012-04-11,
-Murugan S,Kalpana M,9843012345,"12, Gandhipuram, Coimbatore",O+`}
-            </code>
-          </div>
-
-          <div className="rounded-md border border-clay/25 bg-clay-dim p-3 text-xs leading-relaxed">
-            <strong className="text-ink">{locale === 'ta' ? 'குறிப்பு:' : 'Note:'}</strong>{' '}
-            {locale === 'ta'
-              ? 'செயல்விளக்க முறையில் இறக்குமதி முடக்கப்பட்டுள்ளது. Supabase இணைக்கப்பட்ட பிறகு இது இயங்கும் — பள்ளியின் முழுத் தரவையும் ஒரே முறையில் ஏற்றலாம்.'
-              : 'Import is disabled in demo mode. It activates once Supabase is connected — then a full school roll can be loaded in one pass.'}
-          </div>
-
-          <Button variant="outline" onClick={exportCsv} className="w-full">
-            <Download size={15} aria-hidden />
-            {locale === 'ta' ? 'மாதிரி வடிவத்தைப் பதிவிறக்கு' : 'Download a sample in this format'}
-          </Button>
-        </div>
-      </Modal>
+      {importOpen && <AdmissionForm open close={() => setImportOpen(false)} />}
     </>
   )
 }

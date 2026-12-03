@@ -1,12 +1,14 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BookOpenCheck, CalendarDays, FileText, Save, TrendingUp } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
-import { repo, subjectsForStandard } from '@/lib/data/repository'
+import { repo } from '@/lib/data/repository'
 import type { ClassSection, Exam, Mark, Student, Subject } from '@/lib/data/types'
 import { formatDate, gradeFor } from '@/lib/utils'
 import {
@@ -17,6 +19,7 @@ import { BarList } from '@/components/charts'
 
 export default function ExamsPage() {
   const { t, locale } = usePrefs()
+  const { subjects: allSubjects } = useSchoolData()
   const { user } = useSession()
 
   const [exams, setExams] = useState<Exam[]>([])
@@ -39,6 +42,7 @@ export default function ExamsPage() {
   useEffect(() => {
     Promise.all([repo.getExams(), repo.getSections()]).then(([e, s]) => {
       setExams(e)
+      s = user?.role === 'teacher' ? s.filter(sec => user.section_ids?.includes(sec.id)) : s
       setSections(s)
       setExamId(e.find((x) => x.published)?.id ?? e[0]?.id ?? '')
       const mine = user?.section_ids?.[0]
@@ -48,8 +52,8 @@ export default function ExamsPage() {
 
   const section = sections.find((s) => s.id === sectionId)
   const subjects: Subject[] = useMemo(
-    () => (section ? subjectsForStandard(section.standard) : []),
-    [section],
+    () => (section ? allSubjects.filter(s => s.standards.includes(section.standard)) : []),
+    [section, allSubjects],
   )
 
   useEffect(() => {
@@ -144,8 +148,13 @@ export default function ExamsPage() {
 
   async function save() {
     if (!examId || !subjectId) return
+    const invalid = students.some(s => {
+      const value = (draft[s.id] ?? '').trim()
+      return value && value.toUpperCase() !== 'AB' && (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) > maxMarks)
+    })
+    if (invalid) { setToast(locale === 'ta' ? 'மதிப்பெண் வரம்பைச் சரிபார்க்கவும்.' : 'Enter marks within the subject maximum, or AB for absence.'); return }
     setSaving(true)
-    const entries = students.map((s) => {
+    const entries = students.filter(s => (draft[s.id] ?? '').trim() !== '').map((s) => {
       const raw = (draft[s.id] ?? '').trim()
       const isAbsent = raw.toUpperCase() === 'AB'
       const n = Number(raw)
@@ -153,7 +162,7 @@ export default function ExamsPage() {
         examId,
         studentId: s.id,
         subjectId,
-        marks: isAbsent || raw === '' || Number.isNaN(n) ? null : Math.min(maxMarks, Math.max(0, n)),
+        marks: isAbsent ? null : n,
       }
     })
     try {

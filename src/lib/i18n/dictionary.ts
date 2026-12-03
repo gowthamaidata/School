@@ -14,6 +14,10 @@ export const LOCALES: { code: Locale; label: string; native: string }[] = [
 
 const dict = {
   // ── Brand / generic ──────────────────────────────────────
+  'role.student': { en: 'Student', ta: 'மாணவர்' },
+  'nav.myLearning': { en: 'My learning', ta: 'என் கற்றல்' },
+  'nav.accounts': { en: 'User accounts', ta: 'பயனர் கணக்குகள்' },
+  'nav.leave': { en: 'Leave requests', ta: 'விடுப்பு விண்ணப்பங்கள்' },
   'app.name': { en: 'Palli', ta: 'பள்ளி' },
   'app.tagline': {
     en: 'School management, built for Tamil Nadu',
@@ -129,7 +133,7 @@ const dict = {
   'dash.classwiseAttendance': { en: 'Attendance by class', ta: 'வகுப்பு வாரியாக வருகை' },
   'dash.recentActivity': { en: 'Recent activity', ta: 'சமீபத்திய செயல்பாடுகள்' },
   'dash.collectionTrend': { en: 'Fee collection trend', ta: 'கட்டண வசூல் போக்கு' },
-  'dash.sendReminders': { en: 'Send reminders', ta: 'நினைவூட்டல் அனுப்பு' },
+  'dash.sendReminders': { en: 'Count pending families', ta: 'நிலுவைக் குடும்பங்கள்' },
   'dash.notMarkedYet': { en: 'Attendance not marked', ta: 'வருகை பதிவு செய்யப்படவில்லை' },
   'dash.classesPending': { en: 'classes pending', ta: 'வகுப்புகள் நிலுவையில்' },
   'dash.needsYou': { en: 'Needs you today', ta: 'இன்று உங்கள் கவனம் தேவை' },
@@ -157,10 +161,7 @@ const dict = {
   'att.submitAttendance': { en: 'Submit attendance', ta: 'வருகையைச் சமர்ப்பி' },
   'att.submitted': { en: 'Attendance submitted', ta: 'வருகை சமர்ப்பிக்கப்பட்டது' },
   'att.alreadyMarked': { en: 'Already marked today', ta: 'இன்று ஏற்கனவே பதிவு செய்யப்பட்டது' },
-  'att.parentsNotified': {
-    en: 'Parents of absent students will be notified',
-    ta: 'வராத மாணவர்களின் பெற்றோருக்குத் தகவல் அனுப்பப்படும்',
-  },
+  'att.parentsNotified': { en: 'Review the class register before submitting', ta: 'சமர்ப்பிக்கும் முன் பதிவைச் சரிபார்க்கவும்' },
   'att.rollNo': { en: 'Roll', ta: 'எண்' },
   'att.percentThisTerm': { en: 'This term', ta: 'இப்பருவம்' },
   'att.searchStudent': { en: 'Find a student in this class', ta: 'இந்த வகுப்பில் மாணவரைத் தேடு' },
@@ -170,10 +171,7 @@ const dict = {
   'att.everyoneMarked': { en: 'Everyone is marked', ta: 'அனைவரும் பதிவாகிவிட்டனர்' },
   'att.clearMarks': { en: 'Start over', ta: 'மீண்டும் தொடங்கு' },
   'att.tookSeconds': { en: 'Took {n}s', ta: '{n} வினாடி' },
-  'att.offlineNote': {
-    en: 'Saved on this device. Will sync when you are back online.',
-    ta: 'இச்சாதனத்தில் சேமிக்கப்பட்டது. இணையம் வந்ததும் ஒத்திசைக்கப்படும்.',
-  },
+  'att.offlineNote': { en: 'Keep this page open. Reconnect and submit your marks again.', ta: 'இந்தப் பக்கத்தைத் திறந்தே வைக்கவும். இணையம் வந்ததும் மீண்டும் சமர்ப்பிக்கவும்.' },
 
   // ── Students ─────────────────────────────────────────────
   'stu.title': { en: 'Student directory', ta: 'மாணவர் பட்டியல்' },
@@ -206,10 +204,10 @@ const dict = {
   'fee.collectPayment': { en: 'Record payment', ta: 'பணம் பதிவு' },
   'fee.receipt': { en: 'Receipt', ta: 'ரசீது' },
   'fee.sendReminder': { en: 'Send reminder', ta: 'நினைவூட்டல் அனுப்பு' },
-  'fee.remindPending': { en: 'Remind all pending families', ta: 'நிலுவையுள்ள அனைவருக்கும் நினைவூட்டு' },
+  'fee.remindPending': { en: 'Count pending families', ta: 'நிலுவைக் குடும்பங்கள்' },
   'fee.collectionRate': { en: 'Collection rate', ta: 'வசூல் விகிதம்' },
   'fee.outstanding': { en: 'Outstanding', ta: 'நிலுவைத் தொகை' },
-  'fee.remindersSent': { en: 'Reminders sent to {n} families', ta: '{n} குடும்பங்களுக்கு நினைவூட்டல் அனுப்பப்பட்டது' },
+  'fee.remindersSent': { en: '{n} families have unpaid fees this term', ta: 'இந்தப் பருவத்தில் {n} குடும்பங்களுக்கு நிலுவை உள்ளது' },
 
   // ── Exams ────────────────────────────────────────────────
   'exam.title': { en: 'Exams & marks', ta: 'தேர்வுகள் & மதிப்பெண்கள்' },
@@ -254,10 +252,7 @@ const dict = {
   'msg.delivered': { en: 'delivered', ta: 'சேர்ந்தது' },
   'msg.read': { en: 'read', ta: 'படித்தது' },
   'msg.recipients': { en: 'recipients', ta: 'பெறுநர்கள்' },
-  'msg.whatsappNote': {
-    en: 'Also delivered to parents on WhatsApp',
-    ta: 'பெற்றோருக்கு வாட்ஸ்அப்பிலும் அனுப்பப்படும்',
-  },
+  'msg.whatsappNote': { en: 'Visible in the family portal after publishing.', ta: 'வெளியிட்டதும் குடும்பக் கணக்கில் தெரியும்.' },
   'msg.channelPortal': { en: 'Parent app', ta: 'பெற்றோர் செயலி' },
   'msg.channelWhatsapp': { en: 'WhatsApp', ta: 'வாட்ஸ்அப்' },
   'msg.channelSms': { en: 'SMS', ta: 'குறுஞ்செய்தி' },
@@ -310,7 +305,7 @@ const dict = {
   'par.feeDue': { en: 'Fee due', ta: 'செலுத்த வேண்டிய கட்டணம்' },
   'par.latestMarks': { en: 'Latest exam results', ta: 'சமீபத்திய தேர்வு முடிவுகள்' },
   'par.announcements': { en: 'School announcements', ta: 'பள்ளி அறிவிப்புகள்' },
-  'par.payNow': { en: 'Pay now', ta: 'இப்போது செலுத்து' },
+  'par.payNow': { en: 'Payment details', ta: 'கட்டண விவரங்கள்' },
   'par.viewReportCard': { en: 'View report card', ta: 'மதிப்பெண் அட்டையைக் காண்க' },
   'par.noDues': { en: 'No dues. Thank you!', ta: 'நிலுவை இல்லை. நன்றி!' },
 

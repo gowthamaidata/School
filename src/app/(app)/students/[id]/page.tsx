@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation'
 import { ArrowLeft, ChevronRight, FileText, Phone, MessageSquare, UserRound } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
+import { useSession } from '@/lib/auth/session'
 import { repo } from '@/lib/data/repository'
 import type {
   AttendanceSummary, ClassSection, Exam, FeeRecord, Student,
@@ -21,6 +22,7 @@ const STATUS_TONE = {
 } as const
 
 export default function StudentDetailPage() {
+  const { user, can } = useSession()
   const { t, locale } = usePrefs()
   const params = useParams<{ id: string }>()
   const id = params.id
@@ -36,14 +38,16 @@ export default function StudentDetailPage() {
     let alive = true
     async function load() {
       const s = await repo.getStudent(id)
-      if (!alive || !s) {
+      if (!alive) return
+      if (!s || (user?.role === 'teacher' && !user.section_ids?.includes(s.section_id))) {
+        setStudent(null)
         setLoading(false)
         return
       }
       const [secs, sum, f, ex] = await Promise.all([
         repo.getSections(),
         repo.getAttendanceSummary(s.id),
-        repo.getFeeRecordsForStudent(s.id),
+        can('manage_fees') ? repo.getFeeRecordsForStudent(s.id) : Promise.resolve([]),
         repo.getExams(),
       ])
       if (!alive) return
@@ -58,7 +62,7 @@ export default function StudentDetailPage() {
     return () => {
       alive = false
     }
-  }, [id])
+  }, [id, user, can])
 
   if (loading) {
     return (
@@ -99,6 +103,7 @@ export default function StudentDetailPage() {
     [t('common.class'), `${section?.label ?? '—'} · ${t('att.rollNo')} ${student.roll_no}`],
     [t('stu.dob'), formatDate(student.dob, 'long')],
     [t('stu.bloodGroup'), student.blood_group],
+    ...(student.guardian_name ? [[locale === 'ta' ? 'பாதுகாவலர்' : 'Guardian', student.guardian_name] as [string, string]] : []),
     [t('stu.father'), student.father_name],
     [t('stu.mother'), student.mother_name],
     [t('stu.guardianPhone'), student.guardian_phone],
@@ -167,7 +172,7 @@ export default function StudentDetailPage() {
             </>
           }
         />
-        <Stat
+        {can('manage_fees') && <Stat
           label={t('stu.feeStatus')}
           value={outstanding > 0 ? formatINR(outstanding, { compact: true }) : t('par.noDues')}
           tone={outstanding > 0 ? 'danger' : 'leaf'}
@@ -180,7 +185,7 @@ export default function StudentDetailPage() {
                 ? 'அனைத்துப் பருவங்களும் செலுத்தப்பட்டது'
                 : 'all terms cleared'
           }
-        />
+        />}
         <Stat
           label={locale === 'ta' ? 'தாமதம்' : 'Late arrivals'}
           value={summary?.late ?? 0}
@@ -228,7 +233,7 @@ export default function StudentDetailPage() {
 
         <div className="space-y-4">
           {/* ── Fees ──────────────────────────────────── */}
-          <Card className="overflow-hidden">
+          {can('manage_fees') && <Card className="overflow-hidden">
             <CardHeader title={t('fee.title')} />
             <Table>
               <thead>
@@ -258,7 +263,7 @@ export default function StudentDetailPage() {
                 ))}
               </tbody>
             </Table>
-          </Card>
+          </Card>}
 
           {/* ── Report cards ──────────────────────────── */}
           <Card>

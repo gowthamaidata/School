@@ -1,11 +1,13 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BookOpen, NotebookPen, Plus, Trash2, TriangleAlert } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
-import { repo, SECTIONS, staffById, subjectById, subjectsForStandard } from '@/lib/data/repository'
+import { repo } from '@/lib/data/repository'
 import type { Homework, HomeworkCoverageRow } from '@/lib/data/types'
 import { formatDate, todayISO } from '@/lib/utils'
 import {
@@ -29,15 +31,16 @@ function weekAgoISO(): string {
 
 export default function HomeworkPage() {
   const { t, locale } = usePrefs()
+  const { subjects: allSubjects, sections: allSections } = useSchoolData()
   const { user, can } = useSession()
 
   // A teacher is scoped to their own sections; office roles see all of them.
   const mySections = useMemo(() => {
     if (!user) return []
-    if (user.role === 'teacher' && user.section_ids?.length) {
-      return SECTIONS.filter((s) => user.section_ids!.includes(s.id))
+    if (user.role === 'teacher') {
+      return allSections.filter((s) => user.section_ids?.includes(s.id))
     }
-    return SECTIONS
+    return allSections
   }, [user])
 
   const [sectionId, setSectionId] = useState('')
@@ -58,8 +61,8 @@ export default function HomeworkPage() {
     if (!sectionId && mySections.length > 0) setSectionId(mySections[0].id)
   }, [mySections, sectionId])
 
-  const section = SECTIONS.find((s) => s.id === sectionId)
-  const subjects = section ? subjectsForStandard(section.standard) : []
+  const section = allSections.find((s) => s.id === sectionId)
+  const subjects = section ? allSubjects.filter(s => s.standards.includes(section.standard)) : []
 
   // Keep the subject valid when the class changes — a Std 3 class has no Physics.
   useEffect(() => {
@@ -307,8 +310,9 @@ function HomeworkRow({
   muted?: boolean
 }) {
   const { t, locale } = usePrefs()
-  const subject = subjectById(hw.subject_id)
-  const teacher = staffById(hw.assigned_by)
+  const { subjects, staff } = useSchoolData()
+  const subject = subjects.find(s => s.id === hw.subject_id)
+  const teacher = staff.find(s => s.id === hw.assigned_by)
   const today = todayISO()
 
   // Past work is history, not a problem: only flag "overdue" on rows the

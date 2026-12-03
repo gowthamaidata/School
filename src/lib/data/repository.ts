@@ -9,7 +9,7 @@
 
 import { gradeFor, pct, todayISO } from '@/lib/utils'
 import type {
-  Announcement,
+  Admission, Announcement,
   AttendanceRecord,
   AttendanceStatus,
   AttendanceSummary,
@@ -18,6 +18,7 @@ import type {
   DashboardStats,
   Exam,
   FeeRecord,
+  FeePayment,
   Homework,
   HomeworkCoverageRow,
   Mark,
@@ -35,7 +36,7 @@ import {
   CURRENT_TERM,
   DAILY_ATTENDANCE,
   EXAMS,
-  FEE_RECORDS,
+  FEE_RECORDS, FEE_STRUCTURES,
   HOMEWORK,
   MARKS,
   SCHOOL,
@@ -46,8 +47,9 @@ import {
   subjectsForStandard,
 } from './seed'
 
-export const DATA_MODE: 'demo' | 'supabase' =
-  process.env.NEXT_PUBLIC_DATA_MODE === 'supabase' ? 'supabase' : 'demo'
+const configuredMode = process.env.NEXT_PUBLIC_DATA_MODE ?? 'demo'
+if (configuredMode !== 'demo' && configuredMode !== 'supabase') throw new Error('Invalid school data mode')
+export const DATA_MODE = configuredMode
 
 export const IS_DEMO = DATA_MODE === 'demo'
 
@@ -56,9 +58,11 @@ export const IS_DEMO = DATA_MODE === 'demo'
    Changes made during a demo stick until the tab is reloaded,
    which is exactly what you want when showing a principal.
    ══════════════════════════════════════════════════════════ */
+const summaries = Object.fromEntries(Object.entries(ATTENDANCE_SUMMARY).map(([id, row]) => [id, { ...row }]))
 const store = {
   attendance: [...DAILY_ATTENDANCE],
-  fees: [...FEE_RECORDS],
+  fees: FEE_RECORDS.map(row => ({ ...row })),
+  payments: [] as FeePayment[],
   marks: [...MARKS],
   announcements: [...ANNOUNCEMENTS],
   homework: [...HOMEWORK],
@@ -113,6 +117,24 @@ const demoRepo = {
   },
 
   /* ── Students ────────────────────────────────────────── */
+  async admitStudent(input: Admission): Promise<string> {
+    const section = sectionById(input.section)
+    if (!section || !/^[A-Z0-9/-]{1,30}$/.test(input.admission) || !input.pupil.trim() || !input.guardian.trim()
+      || !/^\d{10}$/.test(input.phone) || !input.birth_date || input.birth_date >= todayISO()
+      || STUDENTS.some(s => s.admission_no.toUpperCase() === input.admission)) throw new Error('Invalid admission')
+    const id = crypto.randomUUID()
+    const roster = STUDENTS.filter(s => s.section_id === section.id)
+    STUDENTS.push({ id, school_id: SCHOOL.id, section_id: section.id, admission_no: input.admission, name: input.pupil, name_ta: input.tamil_name || input.pupil,
+      guardian_name: input.guardian, father_name: '', mother_name: '', guardian_phone: input.phone, dob: input.birth_date,
+      roll_no: Math.max(0,...roster.map(s => s.roll_no))+1, active: true, admitted_on: todayISO(), gender: null, blood_group: '', guardian_email: '', address: '', transport_route: null })
+    section.strength++
+    summaries[id] = { student_id: id, present: 0, absent: 0, late: 0, total: 0, percentage: 0 }
+    const fee = FEE_STRUCTURES.find(f => f.term === CURRENT_TERM && f.standard === section.standard)
+    if (fee) store.fees.push({ id: crypto.randomUUID(), school_id: SCHOOL.id, student_id: id, term: fee.term, amount_due: fee.amount,
+      amount_paid: 0, due_date: fee.due_date, status: fee.due_date < todayISO() ? 'overdue' : 'pending', paid_on: null, method: null, receipt_no: null })
+    return id
+  },
+
   async getStudents(filter?: {
     sectionId?: string
     standard?: number
@@ -162,6 +184,17 @@ const demoRepo = {
   }): Promise<{ saved: number; absentees: Student[] }> {
     await delay(320)
 
+    const previous = new Map(store.attendance.filter(a => a.section_id === input.sectionId && a.date === input.date).map(a => [a.student_id, a.status]))
+    for (const entry of input.entries) {
+      const summary = summaries[entry.studentId]
+      if (!summary) continue
+      const before = previous.get(entry.studentId)
+      if (!before) summary.total++
+      summary.absent = Math.max(0, summary.absent + Number(entry.status === 'absent') - Number(before === 'absent'))
+      summary.late = Math.max(0, summary.late + Number(entry.status === 'late') - Number(before === 'late'))
+      summary.present = summary.total - summary.absent
+      summary.percentage = pct(summary.present, summary.total)
+    }
     // Remove any existing rows for this section/date, then insert fresh.
     store.attendance = store.attendance.filter(
       (a) => !(a.section_id === input.sectionId && a.date === input.date),
@@ -191,7 +224,7 @@ const demoRepo = {
   async getAttendanceSummary(studentId: string): Promise<AttendanceSummary> {
     await delay(20)
     return (
-      ATTENDANCE_SUMMARY[studentId] ?? {
+      summaries[studentId] ?? {
         student_id: studentId,
         present: 0, absent: 0, late: 0, total: 0, percentage: 0,
       }
@@ -202,7 +235,7 @@ const demoRepo = {
     { student: Student; summary: AttendanceSummary; section: ClassSection }[]
   > {
     await delay(70)
-    return Object.values(ATTENDANCE_SUMMARY)
+    return Object.values(summaries)
       .filter((s) => s.percentage < threshold)
       .map((summary) => {
         const student = studentById(summary.student_id)!
@@ -279,21 +312,29 @@ const demoRepo = {
     return store.fees.filter((f) => f.student_id === studentId).sort((a, b) => a.term - b.term)
   },
 
-  async recordPayment(input: {
-    feeId: string
-    amount: number
-    method: string
-  }): Promise<FeeRecord | null> {
-    await delay(280)
-    const rec = store.fees.find((f) => f.id === input.feeId)
-    if (!rec) return null
+  async getFeePayments(feeId: string): Promise<FeePayment[]> {
+    return store.payments.filter(p => p.fee_id === feeId).reverse()
+  },
 
-    rec.amount_paid = Math.min(rec.amount_due, rec.amount_paid + input.amount)
-    rec.status = rec.amount_paid >= rec.amount_due ? 'paid' : 'partial'
+  async recordPayment(input: { feeId: string; amount: number; method: string; requestId: string }): Promise<void> {
+    await delay(150)
+    const rec = store.fees.find(f => f.id === input.feeId)
+    if (!rec) throw new Error('Invoice unavailable')
+    const prior = store.payments.find(p => p.id === input.requestId)
+    if (prior) {
+      if (prior.fee_id !== rec.id || prior.amount !== input.amount || prior.method !== input.method) throw new Error('Reference already used')
+      return
+    }
+    if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount !== Number(input.amount.toFixed(2))
+      || input.amount > rec.amount_due - rec.amount_paid) throw new Error('Invalid payment amount')
+    rec.amount_paid = Number((rec.amount_paid + input.amount).toFixed(2))
+    rec.status = rec.amount_paid === rec.amount_due ? 'paid' : 'partial'
     rec.paid_on = todayISO()
     rec.method = input.method
-    rec.receipt_no = rec.receipt_no ?? `RC${9000 + Math.floor(Math.random() * 999)}`
-    return rec
+    const receipt = store.payments.length + 1
+    rec.receipt_no = 'P-' + receipt
+    store.payments.push({ id: input.requestId, fee_id: rec.id, amount: input.amount, method: input.method,
+      recorded_at: new Date().toISOString(), balance_after: Number((rec.amount_due - rec.amount_paid).toFixed(2)), receipt_no: receipt })
   },
 
   async sendFeeReminders(term = CURRENT_TERM): Promise<number> {
@@ -354,7 +395,8 @@ const demoRepo = {
     const student = studentById(studentId)
     if (!student) return null
     const section = sectionById(student.section_id)!
-    const exam = EXAMS.find((e) => e.id === examId)!
+    const exam = EXAMS.find(e => e.id === examId && e.standards.includes(section.standard))
+    if (!exam) return null
     const subjects = subjectsForStandard(section.standard)
 
     const rows = subjects.map((sub) => {
@@ -365,6 +407,7 @@ const demoRepo = {
       return {
         subject: sub,
         obtained,
+        absent: mark?.absent ?? false,
         max: sub.max_marks,
         grade: obtained === null ? '—' : gradeFor((obtained / sub.max_marks) * 100),
         passed: obtained !== null && obtained >= sub.pass_marks,
@@ -373,7 +416,8 @@ const demoRepo = {
 
     const attempted = rows.filter((r) => r.obtained !== null)
     const total = attempted.reduce((s, r) => s + (r.obtained ?? 0), 0)
-    const maxTotal = attempted.reduce((s, r) => s + r.max, 0)
+    const complete = rows.length > 0 && rows.every(row => row.absent || row.obtained !== null)
+    const maxTotal = rows.reduce((s, r) => s + r.max, 0)
     const percentage = maxTotal ? Math.round((total / maxTotal) * 1000) / 10 : 0
 
     // Rank within the section for this exam.
@@ -388,7 +432,7 @@ const demoRepo = {
       .sort((a, b) => b.t - a.t)
     const rank = totals.findIndex((x) => x.id === studentId) + 1
 
-    const summary = ATTENDANCE_SUMMARY[studentId]
+    const summary = summaries[studentId]
 
     return {
       student,
@@ -398,10 +442,11 @@ const demoRepo = {
       total,
       maxTotal,
       percentage,
-      grade: gradeFor(percentage),
+      complete,
+      grade: complete ? gradeFor(percentage) : '—',
       rank,
       classSize: classmates.length,
-      passed: rows.every((r) => r.obtained === null || r.passed),
+      passed: complete && rows.every(r => r.passed),
       attendance: summary,
       classTeacher: staffById(section.class_teacher_id ?? '')?.name ?? '—',
     }
@@ -414,6 +459,13 @@ const demoRepo = {
       (a, b) => +new Date(b.sent_at) - +new Date(a.sent_at),
     )
     return limit ? sorted.slice(0, limit) : sorted
+  },
+
+  async getAnnouncementsForStudent(student: Student): Promise<Announcement[]> {
+    const section = sectionById(student.section_id)
+    return (await demoRepo.getAnnouncements()).filter(item => item.channels.includes('portal')
+      && (!item.section_id || item.section_id === student.section_id)
+      && (!item.standard || item.standard === section?.standard)).slice(0, 5)
   },
 
   async sendAnnouncement(input: {
@@ -441,7 +493,7 @@ const demoRepo = {
       sent_by: input.sentBy,
       sent_at: new Date().toISOString(),
       recipients,
-      delivered: Math.round(recipients * 0.99),
+      delivered: 0,
       read: 0,
     }
     store.announcements.unshift(ann)
@@ -462,7 +514,7 @@ const demoRepo = {
     const target = termFees.reduce((s, f) => s + f.amount_due, 0)
     const defaulters = termFees.filter((f) => f.status !== 'paid').length
 
-    const lowAttendance = Object.values(ATTENDANCE_SUMMARY).filter(
+    const lowAttendance = Object.values(summaries).filter(
       (s) => s.percentage < 75,
     ).length
 
@@ -485,11 +537,16 @@ const demoRepo = {
   /** 6-month fee collection series for the dashboard chart. */
   async getCollectionTrend(): Promise<{ month: string; amount: number }[]> {
     await delay(40)
-    const paid = store.fees.filter((f) => f.paid_on)
     const buckets = new Map<string, number>()
-    for (const f of paid) {
-      const key = f.paid_on!.slice(0, 7)
-      buckets.set(key, (buckets.get(key) ?? 0) + f.amount_paid)
+    for (const fee of FEE_RECORDS) {
+      if (fee.paid_on) {
+        const key = fee.paid_on.slice(0,7)
+        buckets.set(key, (buckets.get(key) ?? 0) + fee.amount_paid)
+      }
+    }
+    for (const payment of store.payments) {
+      const key = todayISO(new Date(payment.recorded_at)).slice(0,7)
+      buckets.set(key, (buckets.get(key) ?? 0) + payment.amount)
     }
     return Array.from(buckets.entries())
       .sort(([a], [b]) => a.localeCompare(b))
@@ -509,7 +566,7 @@ const demoRepo = {
     const teacher = STAFF.find((s) => s.role === 'teacher')!
     // A parent whose child has something worth looking at.
     const child = STUDENTS.find(
-      (s) => (ATTENDANCE_SUMMARY[s.id]?.percentage ?? 100) < 88,
+      (s) => teacher.class_teacher_of.includes(s.section_id),
     ) ?? STUDENTS[0]
 
     return [
@@ -529,6 +586,10 @@ const demoRepo = {
         id: teacher.id, school_id: SCHOOL.id, name: teacher.name,
         role: 'teacher', designation: teacher.designation, email: teacher.email,
         section_ids: teacher.class_teacher_of,
+      },
+      {
+        id: `learner_${child.id}`, school_id: SCHOOL.id, name: child.name,
+        role: 'student', designation: 'Student', email: '', student_id: child.id,
       },
       {
         id: `par_${child.id}`, school_id: SCHOOL.id,
@@ -639,7 +700,7 @@ const demoRepo = {
  */
 export const repo = (IS_DEMO
   ? demoRepo
-  : (supabaseRepo as unknown as typeof demoRepo)) as typeof demoRepo
+  : supabaseRepo) satisfies typeof demoRepo
 
 export { demoRepo }
 export { CURRENT_TERM, SCHOOL, SECTIONS, STAFF, STUDENTS, SUBJECTS, subjectsForStandard }

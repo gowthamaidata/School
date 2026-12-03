@@ -20,27 +20,27 @@
   color-scheme: light;
 
   /* ── Surfaces ─────────────────────────────────────────── */
-  --paper: 253 252 248;         /* page ground, warm off-white */
+  --paper: 246 248 249;         /* page ground, warm off-white */
   --surface: 255 255 255;       /* raised card */
-  --surface-2: 246 244 250;     /* quiet fill: table heads, inputs, chips */
+  --surface-2: 240 244 245;     /* quiet fill: table heads, inputs, chips */
   --surface-3: 239 236 246;     /* pressed / hover on quiet fill */
 
   /* ── Structure — soft, barely-there lines ─────────────── */
-  --line: 234 230 242;
+  --line: 216 225 226;
   --line-strong: 214 207 229;
 
   /* ── Ink — warm charcoal, never pure black.
         ink-2 and ink-3 are tuned to clear 4.5:1 on both --paper
         and --surface so supporting text stays readable. ────── */
-  --ink: 41 37 53;
-  --ink-2: 92 85 112;
-  --ink-3: 105 98 129;
+  --ink: 29 46 52;
+  --ink-2: 67 86 94;
+  --ink-3: 82 102 108;
 
   /* ── Semantic roles ───────────────────────────────────── */
   /* brand + positive: deep sage-violet that reads calm, not corporate */
-  --forest: 108 92 196;
-  --forest-2: 88 72 178;
-  --forest-dim: 237 233 253;
+  --forest: 21 99 92;
+  --forest-2: 17 80 75;
+  --forest-dim: 223 241 236;
   /* attention / in-progress: warm clay */
   --clay: 201 128 15;
   --clay-dim: 253 238 214;
@@ -58,7 +58,7 @@
      The mark colours above are tuned for fills and strokes; at 11px on a
      pale wash they fall under 4.5:1, so pills and inline status text use
      these darker steps of the same hues instead. */
-  --forest-ink: 88 72 178;
+  --forest-ink: 17 80 75;
   --leaf-ink: 8 111 82;
   --clay-ink: 138 90 12;
   --danger-ink: 168 50 63;
@@ -98,9 +98,9 @@
   --ink-2: 191 184 212;
   --ink-3: 152 145 175;
 
-  --forest: 156 136 238;
-  --forest-2: 184 168 248;
-  --forest-dim: 54 47 82;
+  --forest: 123 205 187;
+  --forest-2: 151 223 209;
+  --forest-dim: 31 59 55;
   --clay: 214 154 46;
   --clay-dim: 62 47 26;
   --danger: 238 113 130;
@@ -111,7 +111,7 @@
   --leaf-dim: 26 56 46;
 
   /* On dark, the wash is the dark step and the text is the light one. */
-  --forest-ink: 184 168 248;
+  --forest-ink: 151 223 209;
   --leaf-ink: 92 214 170;
   --clay-ink: 232 176 84;
   --danger-ink: 244 140 154;
@@ -164,28 +164,6 @@ body {
 /* Anchored sections never hide under the sticky header. */
 [id] {
   scroll-margin-top: 5rem;
-}
-
-/* The pastel ground: three very soft fixed washes. Fixed + low opacity keeps
-   it atmospheric rather than distracting, and it costs one paint. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.7;
-  background-image:
-    radial-gradient(42rem 30rem at 4% -8%, rgba(196, 186, 240, 0.3), transparent 62%),
-    radial-gradient(36rem 26rem at 98% 4%, rgba(168, 219, 197, 0.26), transparent 62%),
-    radial-gradient(34rem 24rem at 62% 108%, rgba(247, 202, 173, 0.2), transparent 62%);
-}
-.dark body::before {
-  opacity: 0.4;
-  background-image:
-    radial-gradient(42rem 30rem at 4% -8%, rgba(162, 150, 214, 0.22), transparent 62%),
-    radial-gradient(36rem 26rem at 98% 4%, rgba(120, 180, 156, 0.16), transparent 62%),
-    radial-gradient(34rem 24rem at 62% 108%, rgba(214, 164, 132, 0.14), transparent 62%);
 }
 
 @layer components {
@@ -371,4 +349,15 @@ body::before {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@media print {
+  body:has([data-school-dialog] .print-area) > :not([data-school-dialog]) { display: none !important; }
+  [data-school-dialog]:has(.print-area), [data-school-dialog] [role="dialog"]:has(.print-area) {
+    position: static !important; display: block; border: 0; max-height: none; width: 100%; box-shadow: none;
+  }
+  [data-school-dialog]:has(.print-area) > [aria-hidden],
+  [data-school-dialog] [role="dialog"]:has(.print-area) > :not(:has(.print-area)),
+  [data-school-dialog] .thin-scroll:has(.print-area) > :not(.print-area) { display: none !important; }
+  [data-school-dialog] .thin-scroll:has(.print-area) { overflow: visible; padding: 0; }
 }

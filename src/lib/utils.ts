@@ -15,7 +15,8 @@ export function formatINR(amount: number, opts: { compact?: boolean } = {}): str
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
   }).format(amount)
 }
 
@@ -27,20 +28,20 @@ export function formatDate(iso: string, style: 'short' | 'long' | 'day' = 'short
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   if (style === 'long') {
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+    return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' })
   }
   if (style === 'day') {
-    return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+    return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' })
   }
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-export function todayISO(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+const schoolDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+export function todayISO(date = new Date()): string {
+  return schoolDate.format(date)
 }
 
 export function initials(name: string): string {

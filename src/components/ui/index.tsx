@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 
 /* ══════════════════════════════════════════════════════════
@@ -758,7 +759,7 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {eyebrow && <div className="label mb-1.5">{eyebrow}</div>}
-        <h1 className="font-display text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[32px]">
+        <h1 className="font-display text-[23px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[27px]">
           {title}
         </h1>
         {description && (
@@ -853,6 +854,8 @@ export function Modal({
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const lastFocusedRef = React.useRef<HTMLElement | null>(null)
   const titleId = React.useId()
+  const closeRef = React.useRef(onClose)
+  React.useEffect(() => { closeRef.current = onClose }, [onClose])
 
   React.useEffect(() => {
     if (!open) return
@@ -867,7 +870,7 @@ export function Modal({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose()
+        closeRef.current()
         return
       }
       if (e.key !== 'Tab') return
@@ -902,12 +905,12 @@ export function Modal({
       document.body.style.overflow = prevOverflow
       lastFocusedRef.current?.focus()
     }
-  }, [open, onClose])
+  }, [open])
 
-  if (!open) return null
+  if (!open || typeof document === 'undefined') return null
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+  return createPortal(
+    <div data-school-dialog className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
         className="absolute inset-0 animate-fade-in bg-ink/35 backdrop-blur-xs"
         onClick={onClose}
@@ -947,7 +950,8 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

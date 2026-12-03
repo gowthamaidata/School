@@ -1,25 +1,22 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useEffect, useState } from 'react'
-import { Check, Megaphone, Send, Smartphone } from 'lucide-react'
+import { Megaphone, Send } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
-import { repo, staffById } from '@/lib/data/repository'
-import type { Announcement, MessageChannel } from '@/lib/data/types'
+import { repo } from '@/lib/data/repository'
+import type { Announcement } from '@/lib/data/types'
 import { formatDate } from '@/lib/utils'
 import {
   Badge, Button, Card, CardHeader, Field, Input, PageHeader, Progress,
   Select, Skeleton, Textarea, Toast,
 } from '@/components/ui'
 
-const CHANNELS: { id: MessageChannel; labelKey: 'msg.channelPortal' | 'msg.channelWhatsapp' | 'msg.channelSms' }[] = [
-  { id: 'portal', labelKey: 'msg.channelPortal' },
-  { id: 'whatsapp', labelKey: 'msg.channelWhatsapp' },
-  { id: 'sms', labelKey: 'msg.channelSms' },
-]
-
 export default function CommunicationPage() {
+  const { staff } = useSchoolData()
   const { t, locale } = usePrefs()
   const { user } = useSession()
 
@@ -29,7 +26,6 @@ export default function CommunicationPage() {
   const [body, setBody] = useState('')
   const [standard, setStandard] = useState<string>('')
   const [recipientCount, setRecipientCount] = useState(0)
-  const [channels, setChannels] = useState<MessageChannel[]>(['portal', 'whatsapp'])
   const [sending, setSending] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
@@ -51,30 +47,25 @@ export default function CommunicationPage() {
     }
   }, [standard])
 
-  function toggleChannel(c: MessageChannel) {
-    setChannels((prev) =>
-      prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
-    )
-  }
-
   async function send() {
     if (!title.trim() || !body.trim() || !user) return
     setSending(true)
-    await repo.sendAnnouncement({
+    try {
+      await repo.sendAnnouncement({
       title: title.trim(),
       body: body.trim(),
       standard: standard ? Number(standard) : null,
-      channels,
+      channels: ['portal'],
       sentBy: user.id,
     })
-    setSending(false)
     setTitle('')
     setBody('')
     setToast(`${t('msg.sent')} · ${recipientCount} ${t('msg.recipients')}`)
     setItems(await repo.getAnnouncements())
+    } catch { setToast(t('common.error')) } finally { setSending(false) }
   }
 
-  const canSend = title.trim().length > 2 && body.trim().length > 5 && channels.length > 0
+  const canSend = title.trim().length > 2 && body.trim().length > 5
 
   return (
     <>
@@ -83,8 +74,8 @@ export default function CommunicationPage() {
         title={t('msg.title')}
         description={
           locale === 'ta'
-            ? 'ஒரே இடத்திலிருந்து பள்ளி முழுவதற்கும் அல்லது ஒரு வகுப்புக்கும் செய்தி அனுப்பவும் — செயலி மற்றும் வாட்ஸ்அப்பில்.'
-            : 'One place for every school message — reaching parents in the app and on WhatsApp, with delivery tracking.'
+            ? 'பெற்றோர் மற்றும் மாணவர்களுக்கு பள்ளி அல்லது வகுப்பு அறிவிப்பைப் பதிவிடவும்.'
+            : 'Publish a circular to families across the school or in a selected standard.'
         }
       />
 
@@ -130,32 +121,6 @@ export default function CommunicationPage() {
               </Select>
             </Field>
 
-            <div>
-              <span className="label mb-1.5 block">
-                {locale === 'ta' ? 'அனுப்பும் வழி' : 'Channels'}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {CHANNELS.map((c) => {
-                  const on = channels.includes(c.id)
-                  return (
-                    <button
-                      key={c.id}
-                      onClick={() => toggleChannel(c.id)}
-                      aria-pressed={on}
-                      className={`flex items-center gap-1.5 rounded-pill border px-3 py-1.5 text-xs font-semibold ring-focus transition-all duration-200 ease-soft ${
-                        on
-                          ? 'border-forest/40 bg-forest-dim text-forest-2'
-                          : 'border-line bg-surface text-ink-3 hover:border-line-strong hover:text-ink'
-                      }`}
-                    >
-                      {on ? <Check size={13} aria-hidden /> : <Smartphone size={13} aria-hidden />}
-                      {t(c.labelKey)}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
             <div className="well flex items-center justify-between px-3.5 py-3">
               <span className="text-xs text-ink-2">{t('msg.recipients')}</span>
               <span className="tabular font-display text-xl font-semibold text-ink">
@@ -176,7 +141,7 @@ export default function CommunicationPage() {
             ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-32" />)
             : items.map((a) => {
                 const readPct = a.recipients ? (a.read / a.recipients) * 100 : 0
-                const sender = staffById(a.sent_by)
+                const sender = staff.find(s => s.id === a.sent_by)
                 return (
                   <Card key={a.id} className="p-4">
                     <div className="flex items-start gap-3">

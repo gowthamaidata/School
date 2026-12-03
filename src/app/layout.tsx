@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: '%s · Palli',
   },
   description:
-    'Mobile-first school management for Tamil Nadu private schools. Attendance in 20 seconds, WhatsApp parent updates, fee tracking and report cards — in English and Tamil.',
+    'Mobile-first school management for Tamil Nadu private schools. Class registers, family leave requests, fee tracking and report cards — in English and Tamil.',
   applicationName: 'Palli',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
@@ -44,18 +44,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* Outfit is the UI + display face (geometric, friendly, excellent
-            tabular figures), Noto Sans Tamil carries the Tamil UI, and
-            JetBrains Mono is reserved for codes and admission numbers.
-            Loaded by <link> rather than next/font so the build never depends
-            on reaching Google at compile time; the stack in globals.css falls
-            back to system-ui if the request fails. */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap"
-        />
         {/* Apply stored theme before paint so there is no light flash on a dark device. */}
         <script
           dangerouslySetInnerHTML={{

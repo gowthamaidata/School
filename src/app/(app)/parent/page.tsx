@@ -1,16 +1,18 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { BookOpen, CalendarCheck2, FileText, Megaphone, NotebookPen, Wallet } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
-import { repo, SCHOOL, subjectById } from '@/lib/data/repository'
+import { repo } from '@/lib/data/repository'
 import type {
   Announcement, AttendanceSummary, ClassSection, Exam, FeeRecord, Homework, Student,
 } from '@/lib/data/types'
-import { formatDate, formatINR, gradeFor, ordinal, todayISO } from '@/lib/utils'
+import { formatDate, formatINR, gradeFor, todayISO } from '@/lib/utils'
 import {
   Avatar, Badge, Button, Card, CardHeader, Empty, Modal, Progress, Skeleton, Stat,
 } from '@/components/ui'
@@ -18,6 +20,7 @@ import {
 type Report = NonNullable<Awaited<ReturnType<typeof repo.getReportCard>>>
 
 export default function ParentPage() {
+  const { school } = useSchoolData()
   const { t, locale } = usePrefs()
   const { user } = useSession()
 
@@ -30,6 +33,8 @@ export default function ParentPage() {
   const [news, setNews] = useState<Announcement[]>([])
   const [homework, setHomework] = useState<Homework[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const learner = user?.role === 'student'
   const [payOpen, setPayOpen] = useState(false)
 
   useEffect(() => {
@@ -38,16 +43,17 @@ export default function ParentPage() {
 
     async function load(studentId: string) {
       const s = await repo.getStudent(studentId)
-      if (!s || !alive) return
+      if (!s) throw new Error('Missing student')
+      if (!alive) return
       const [secs, sum, f, exams, ann, hw] = await Promise.all([
         repo.getSections(),
         repo.getAttendanceSummary(s.id),
-        repo.getFeeRecordsForStudent(s.id),
+        learner ? Promise.resolve([]) : repo.getFeeRecordsForStudent(s.id),
         repo.getExams(),
-        repo.getAnnouncements(5),
+        repo.getAnnouncementsForStudent(s),
         repo.getHomeworkForStudent(s.id, 12),
       ])
-      const latest = exams.filter((e) => e.published).at(-1) ?? null
+      const latest = exams.filter((e) => e.published && e.standards.includes(secs.find(sec => sec.id === s.section_id)?.standard ?? 0)).at(-1) ?? null
       const rc = latest ? await repo.getReportCard(s.id, latest.id) : null
       if (!alive) return
 
@@ -62,12 +68,13 @@ export default function ParentPage() {
       setLoading(false)
     }
 
-    load(user.student_id)
+    load(user.student_id).catch(() => { if (alive) setFailed(true) })
     return () => {
       alive = false
     }
-  }, [user])
+  }, [user, learner])
 
+  if (!user?.student_id || failed) return <p className="rounded-lg border border-line p-4" role="status">{locale === 'ta' ? 'மாணவர் பதிவைத் திறக்க முடியவில்லை. பள்ளி அலுவலகத்தை அணுகவும்.' : 'Student record unavailable. Contact the school office to check your account link.'}</p>
   if (loading || !student) {
     return (
       <div className="space-y-3">
@@ -103,7 +110,7 @@ export default function ParentPage() {
           <Avatar name={student.name} size={64} ring />
           <div className="relative min-w-0 flex-1">
             <div className="label mb-1">
-              {t('par.greeting')}, {student.father_name.split(' ')[0]}
+              {learner ? t('nav.myLearning') : user.name}
             </div>
             <h1 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[30px]">
               {locale === 'ta' ? student.name_ta : student.name}
@@ -111,7 +118,7 @@ export default function ParentPage() {
             <p className="mt-1 text-sm text-ink-2">
               {t('common.class')} {section?.label ?? ''} ·{' '}
               <span className="font-mono text-xs">{student.admission_no}</span> ·{' '}
-              {locale === 'ta' ? SCHOOL.name_ta : SCHOOL.name}
+              {locale === 'ta' ? school.name_ta : school.name}
             </p>
           </div>
           {report && (
@@ -126,7 +133,7 @@ export default function ParentPage() {
       </section>
 
       {/* ── Three things a parent actually checks ──────── */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={learner ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-3"}>
         <Stat
           label={t('par.attendanceSummary')}
           value={`${attPct}%`}
@@ -148,7 +155,7 @@ export default function ParentPage() {
           }
         />
 
-        <Stat
+        {!learner && <Stat
           label={t('par.feeDue')}
           value={outstanding > 0 ? formatINR(outstanding) : formatINR(0)}
           tone={outstanding > 0 ? 'danger' : 'leaf'}
@@ -158,18 +165,18 @@ export default function ParentPage() {
               ? `${t('fee.term')} ${nextDue.term} · ${t('fee.dueDate')} ${formatDate(nextDue.due_date)}`
               : t('par.noDues')
           }
-        />
+        />}
 
         <Stat
           label={t('par.latestMarks')}
-          value={report ? `${report.percentage}%` : '—'}
+          value={report?.complete ? `${report.percentage}%` : '—'}
           tone={
             !report ? 'neutral' : report.percentage >= 75 ? 'leaf' : report.percentage >= 50 ? 'clay' : 'danger'
           }
           icon={<FileText size={17} />}
           sub={
             report
-              ? `${t('exam.grade')} ${report.grade} · ${t('exam.rank')} ${ordinal(report.rank)}/${report.classSize}`
+              ? `${t('exam.grade')} ${report.grade}`
               : locale === 'ta'
                 ? 'முடிவுகள் இன்னும் இல்லை'
                 : 'No results yet'
@@ -215,8 +222,8 @@ export default function ParentPage() {
               : 'Online payment is coming soon. For now, please contact the school office to settle this due:'}
           </p>
           <div className="rounded-md bg-surface-2 p-3">
-            <div className="font-semibold text-ink">{locale === 'ta' ? SCHOOL.name_ta : SCHOOL.name}</div>
-            <div className="mt-1 text-ink-2">{SCHOOL.phone}</div>
+            <div className="font-semibold text-ink">{locale === 'ta' ? school.name_ta : school.name}</div>
+            <div className="mt-1 text-ink-2">{school.phone}</div>
           </div>
           {nextDue && (
             <p className="text-xs text-ink-3">
@@ -304,7 +311,7 @@ export default function ParentPage() {
                     </div>
                     <div className="text-right">
                       <div className="tabular text-sm font-bold text-ink">
-                        {r.obtained ?? t('exam.absent')}
+                        {r.obtained ?? (r.absent ? t('exam.absent') : '—')}
                         <span className="text-2xs font-normal text-ink-3">/{r.max}</span>
                       </div>
                       <Badge tone={r.obtained === null ? 'neutral' : r.passed ? 'leaf' : 'danger'}>
@@ -400,7 +407,8 @@ export default function ParentPage() {
 /* ── One homework entry, as a parent sees it ───────────── */
 function ParentHomeworkRow({ hw, muted = false }: { hw: Homework; muted?: boolean }) {
   const { t, locale } = usePrefs()
-  const subject = subjectById(hw.subject_id)
+  const { subjects } = useSchoolData()
+  const subject = subjects.find(s => s.id === hw.subject_id)
   const today = todayISO()
 
   // Work from earlier in the week has already been handed in; marking all of

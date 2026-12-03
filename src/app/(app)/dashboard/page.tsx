@@ -1,5 +1,7 @@
 'use client'
 
+import { useSchoolData } from '@/components/school-workspace'
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
@@ -9,7 +11,7 @@ import {
 
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
-import { repo, SCHOOL, CURRENT_TERM } from '@/lib/data/repository'
+import { repo } from '@/lib/data/repository'
 import type {
   Announcement, ClassAttendanceRow, DashboardStats, AttendanceSummary,
   ClassSection, Student,
@@ -34,6 +36,7 @@ function greetingKey(): 'greet.morning' | 'greet.afternoon' | 'greet.evening' {
 }
 
 export default function DashboardPage() {
+  const { school } = useSchoolData()
   const { t, locale } = usePrefs()
   const { user, can } = useSession()
 
@@ -87,7 +90,7 @@ export default function DashboardPage() {
   async function handleRemind() {
     setSending(true)
     try {
-      const n = await repo.sendFeeReminders(CURRENT_TERM)
+      const n = await repo.sendFeeReminders(school.current_term)
       setToast(t('fee.remindersSent', { n }))
     } finally {
       setSending(false)
@@ -234,7 +237,7 @@ export default function DashboardPage() {
 
           <div className="relative min-w-0 flex-1">
             <div className="label mb-2">
-              {formatDate(new Date().toISOString(), 'day')} · {SCHOOL.academic_year}
+              {formatDate(new Date().toISOString(), 'day')} · {school.academic_year}
             </div>
             <h1 className="font-display text-[28px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[34px]">
               {t(greetingKey())}
@@ -412,7 +415,7 @@ export default function DashboardPage() {
               sub={
                 <span className="tabular">
                   {formatNumber(stats.defaulter_count)} {t('common.families')} · {t('fee.term')}{' '}
-                  {CURRENT_TERM}
+                  {school.current_term}
                 </span>
               }
             />
@@ -512,7 +515,7 @@ export default function DashboardPage() {
           ) : (
             <ChartFrame
               title={t('dash.collectionTrend')}
-              hint={`${SCHOOL.academic_year} · ${locale === 'ta' ? 'மாதவாரியாக' : 'by month'}`}
+              hint={`${school.academic_year} · ${locale === 'ta' ? 'மாதவாரியாக' : 'by month'}`}
               action={<TrendingUp size={15} className="text-ink-3" aria-hidden />}
               data={trendPoints.map((p) => ({ label: p.label, value: p.display }))}
             >

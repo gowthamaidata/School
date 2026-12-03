@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { CornerDownLeft, Search, User } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useSession } from '@/lib/auth/session'
 import { repo } from '@/lib/data/repository'
 import type { Student, ClassSection } from '@/lib/data/types'
 
@@ -40,6 +41,7 @@ export function CommandPalette({
   canSeeStudents: boolean
   placeholder?: string
 }) {
+  const { user } = useSession()
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -47,16 +49,18 @@ export function CommandPalette({
   const [sections, setSections] = useState<ClassSection[]>([])
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const loadedRef = useRef(false)
+
 
   useEffect(() => {
-    if (!open || !canSeeStudents || loadedRef.current) return
-    loadedRef.current = true
+    if (!open || !canSeeStudents) return
+    let active = true
     Promise.all([repo.getStudents(), repo.getSections()]).then(([s, sec]) => {
-      setStudents(s)
+      if (!active) return
+      setStudents(user?.role === 'teacher' ? s.filter(row => user.section_ids?.includes(row.section_id)) : s)
       setSections(sec)
     })
-  }, [open, canSeeStudents])
+    return () => { active = false }
+  }, [open, canSeeStudents, user])
 
   useEffect(() => {
     if (open) {
