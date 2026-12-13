@@ -1,5 +1,6 @@
 """Run with python tests/browser.py against a local demo build on port 3000.
 
+Set PALLI_MOTION=on to exercise the same workflows with animations enabled.
 Requires Python Playwright and Chromium. All writes use disposable browser
 contexts. Never run these workflows against a school database.
 """
@@ -262,7 +263,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         for role in HOMES:
-            page = browser.new_page(viewport=dict(width=1440, height=900), reduced_motion='reduce')
+            page = browser.new_page(viewport=dict(width=1440, height=900), reduced_motion='no-preference' if os.getenv('PALLI_MOTION') == 'on' else 'reduce')
             page.set_default_timeout(10000)
             page.on('pageerror', lambda exc: errors.append((role, str(exc))))
             page.on('console', lambda msg: errors.append((role, msg.text)) if msg.type == 'error' else None)

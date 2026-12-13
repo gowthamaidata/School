@@ -182,7 +182,7 @@ body {
 
   /* A card that responds to pointer — only for genuinely clickable ones. */
   .card-interactive {
-    @apply transition-all duration-200 ease-soft hover:-translate-y-[2px] hover:border-line-strong hover:shadow-lift active:translate-y-0;
+    @apply hover:border-line-strong hover:shadow-lift;
   }
 
   .glass {
@@ -224,50 +224,6 @@ body {
       rgba(255, 255, 255, 0.07) 50%,
       transparent 80%
     );
-  }
-
-  /* ── Entrance choreography ──────────────────────────────
-     Children reveal in sequence so a screen resolves top-down
-     the way the eye reads it. Capped at 12 so long lists don't
-     stagger into a visible delay. */
-  .stagger-in > * {
-    animation: fade-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .stagger-in > *:nth-child(1) {
-    animation-delay: 0ms;
-  }
-  .stagger-in > *:nth-child(2) {
-    animation-delay: 35ms;
-  }
-  .stagger-in > *:nth-child(3) {
-    animation-delay: 70ms;
-  }
-  .stagger-in > *:nth-child(4) {
-    animation-delay: 105ms;
-  }
-  .stagger-in > *:nth-child(5) {
-    animation-delay: 140ms;
-  }
-  .stagger-in > *:nth-child(6) {
-    animation-delay: 175ms;
-  }
-  .stagger-in > *:nth-child(7) {
-    animation-delay: 210ms;
-  }
-  .stagger-in > *:nth-child(8) {
-    animation-delay: 245ms;
-  }
-  .stagger-in > *:nth-child(9) {
-    animation-delay: 280ms;
-  }
-  .stagger-in > *:nth-child(10) {
-    animation-delay: 315ms;
-  }
-  .stagger-in > *:nth-child(11) {
-    animation-delay: 350ms;
-  }
-  .stagger-in > *:nth-child(12) {
-    animation-delay: 385ms;
   }
 
   /* ── Scrollbars ─────────────────────────────────────────── */
@@ -351,19 +307,6 @@ body {
   }
 }
 
-/* Respect reduced motion — animation becomes an instant state change,
-   never a removed one, so nothing disappears for these users. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 @media print {
   body:has([data-school-dialog] .print-area) > :not([data-school-dialog]) {
     display: none !important;
@@ -393,6 +336,10 @@ body {
 
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --press: 90ms;
+  --quick: 160ms;
+  --reveal: 200ms;
+  --progress: 280ms;
 }
 :focus-visible {
   outline: 3px solid rgb(var(--forest));
@@ -407,9 +354,6 @@ textarea {
 }
 button:disabled {
   cursor: not-allowed;
-}
-button:enabled:active {
-  transform: scale(0.985);
 }
 html[lang='ta'] :is(h1, h2, h3, button, span, label, p, .label) {
   line-height: 1.6;
@@ -441,11 +385,11 @@ html[lang='ta'] button:not(.truncate, .utility, .rail-control) {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='off']) :is(body, .card, input, select, textarea) {
+  html:not([data-motion='off']) :is(body, .card:not(.card-interactive), input, select, textarea) {
     transition:
-      background-color 0.24s var(--ease-out),
-      color 0.18s,
-      border-color 0.18s;
+      background-color var(--reveal) var(--ease-out),
+      color var(--quick) var(--ease-out),
+      border-color var(--quick) var(--ease-out);
   }
   main:focus {
     outline: none;
@@ -458,42 +402,7 @@ html[lang='ta'] button:not(.truncate, .utility, .rail-control) {
     inset: 0 0 auto;
     height: 25rem;
     background: radial-gradient(ellipse at 20% 0%, rgb(var(--mint) / 0.22), transparent 68%);
-    animation: morning-light 20s ease-in-out infinite alternate;
-  }
-  @keyframes morning-light {
-    to {
-      opacity: 0.45;
-      transform: translateX(8%);
-    }
-  }
-  .trend-line {
-    animation: line-in 0.55s var(--ease-out);
-  }
-  @keyframes line-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  [role='status']:not(.sr-only),
-  [role='alert'] {
-    animation: enter-page 0.24s var(--ease-out);
-  }
-  [aria-pressed='true'] svg {
-    animation: mark 0.22s var(--ease-out);
-  }
-}
-@keyframes mark {
-  from {
-    transform: scale(0.78);
-  }
-}
-@keyframes enter-page {
-  from {
-    opacity: 0;
-    translate: 0 5px;
+    opacity: 0.74;
   }
 }
 html.paused *,
@@ -501,21 +410,6 @@ html.paused *::before,
 html.paused *::after {
   animation-play-state: paused !important;
 }
-html[data-motion='off'],
-html[data-motion='off'] *,
-html[data-motion='off'] *::before,
-html[data-motion='off'] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0s !important;
-  scroll-behavior: auto !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  .campus * {
-    animation: none !important;
-  }
-}
-
 .school-select {
   background-color: rgb(var(--surface));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23647889' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
@@ -563,4 +457,139 @@ html[data-motion='off'] *::after {
     color: rgb(var(--ink));
     color-scheme: light;
   }
+}
+
+/* Geometry, state and data have separate owners. Never transition a Motion transform. */
+.selection-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.progress-fill {
+  display: block;
+  width: 100%;
+  transform-origin: left center;
+  transition: transform var(--progress) var(--ease-out);
+}
+.progress-ring {
+  transition: stroke-dashoffset var(--progress) var(--ease-out);
+}
+.motion-control, .overview-metrics a, .card-interactive, .class-tile {
+  transition-property: scale, translate, color, background-color, border-color, box-shadow;
+  transition-duration: var(--quick);
+  transition-timing-function: var(--ease-out);
+}
+.metric-arrow {
+  transition: translate var(--quick) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']) :is(.motion-control, .role-grid button, .utility, .rail-control, .class-tile, .card-interactive, .overview-metrics a):active:not(:disabled):not(:focus-visible) {
+    scale: .982;
+    transition-duration: var(--press);
+  }
+  html:not(:has(:focus-visible)) .page-content {
+    animation: route-in var(--reveal) var(--ease-out);
+  }
+  .workspaces {
+    animation: arrive var(--reveal) var(--ease-out);
+  }
+  .toast-in { animation: notify var(--reveal) var(--ease-out); }
+  .confirm-mark, [aria-pressed='true'].motion-control svg {
+    animation: confirm var(--quick) var(--ease-out);
+  }
+  .overview-metrics a > :not(svg) {
+    animation: arrive var(--reveal) var(--ease-out);
+  }
+  .overview-metrics a:nth-child(even) > :not(svg) {
+    animation-duration: 240ms;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']) :is(.class-tile,.card-interactive,.role-grid button):hover:not(:active) { translate: 0 -2px; }
+  html:not([data-motion='off']) .role-grid button:hover .role-arrow { transform: translateX(3px); }
+  html:not([data-motion='off']) .overview-metrics a:hover .metric-arrow { translate: 2px -2px; }
+}
+@keyframes route-in {
+  from { translate: 0 5px; opacity: .93; }
+}
+@keyframes arrive {
+  from { translate: 0 5px; opacity: .64; }
+}
+@keyframes notify {
+  from { translate: 0 12px; opacity: .25; }
+}
+@keyframes confirm {
+  from { scale: .9; opacity: .55; }
+}
+
+/* Progressive enhancement. Retain OS pickers on touch screens, older browsers and forced colors. */
+@supports (appearance: base-select) {
+  @media (pointer: fine) and (forced-colors: none) {
+    .school-select, .school-select::picker(select) { appearance: base-select; }
+    .school-select {
+      background-image: none !important;
+      padding-right: .75rem;
+      align-items: center;
+      white-space: nowrap;
+    }
+    #classes .school-select { min-width: min(7rem, 100%); }
+    .school-select::picker-icon { transition: rotate var(--quick) var(--ease-out); }
+    .school-select:open::picker-icon { rotate: 180deg; }
+    .school-select::picker(select) {
+      color: rgb(var(--ink));
+      background: rgb(var(--surface));
+      border: 1px solid rgb(var(--line));
+      border-radius: .75rem;
+      padding: .25rem;
+      max-height: min(48vh, 24rem);
+      box-shadow: 0 10px 30px #1029441f;
+      transform-origin: top;
+      transition: opacity var(--quick), transform var(--quick) var(--ease-out),
+                  display var(--quick) allow-discrete, overlay var(--quick) allow-discrete;
+      opacity: 0;
+      transform: translateY(-4px) scaleY(.98);
+    }
+    .school-select:open::picker(select) { opacity: 1; transform: none; }
+    @starting-style {
+      .school-select:open::picker(select) { opacity: 0; transform: translateY(-4px) scaleY(.98); }
+    }
+    .school-select option {
+      padding: .55rem .75rem;
+      border-radius: .45rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .school-select option:is(:checked,:focus-visible,:hover) {
+      background: rgb(var(--forest-dim));
+      color: rgb(var(--forest));
+    }
+  }
+}
+
+html[data-motion='off'], html[data-motion='off'] *,
+html[data-motion='off'] *::before, html[data-motion='off'] *::after,
+html[data-motion='off'] dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce), print {
+  *, *::before, *::after, dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@supports (appearance: base-select) {
+  html[data-motion='off'] .school-select::picker(select),
+  html[data-motion='off'] .school-select::picker-icon { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .school-select::picker(select), .school-select::picker-icon { transition: none !important; }
+  }
+}
+@media print {
+  [data-school-dialog] [role='dialog'] { transform: none !important; opacity: 1 !important; }
 }

@@ -22,7 +22,7 @@ export default function NotFound() {
         </p>
         <Link
           href="/"
-          className="mt-6 inline-flex h-10 items-center rounded-pill bg-forest px-5 text-sm font-semibold text-white shadow-card transition-all hover:bg-forest-2"
+          className="mt-6 inline-flex h-10 items-center rounded-pill bg-forest px-5 text-sm font-semibold text-white shadow-card motion-control hover:bg-forest-2"
         >
           {ta ? 'முகப்பு' : 'Home'}
         </Link>

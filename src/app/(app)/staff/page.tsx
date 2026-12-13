@@ -109,7 +109,7 @@ export default function StaffPage() {
         /* A staff directory is a set of people, not a spreadsheet — cards
            carry a face, a role and a phone number in one glance, and they
            reflow to one column on a phone without a horizontal scroll. */
-        <ul className="stagger-in grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((s) => (
             <li key={s.id}>
               <Card className="flex h-full flex-col gap-3 p-4">

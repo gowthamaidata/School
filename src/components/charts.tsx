@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import React, { useId, useMemo, useState } from 'react'
+import { motion } from 'motion/react'
+import { selection, instant, useMovement } from './movement'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 /* ══════════════════════════════════════════════════════════
@@ -27,6 +29,49 @@ export interface TrendPoint {
   display: string
 }
 
+// Highlight the existing data once. The line, numbers and hover targets remain
+// usable if the chunk is delayed, the user interacts or JS motion is disabled.
+function useTrendSequence(hasData: boolean) {
+  const plot = useRef<SVGSVGElement>(null)
+  const enabled = useMovement()
+  useEffect(() => {
+    const node = plot.current
+    if (!node || !hasData || !enabled || !('IntersectionObserver' in window)) return
+    let active = true
+    let context: { revert(): void } | undefined
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || document.hidden || !active) return
+      observer.disconnect()
+      void import('gsap').then(({ gsap }) => {
+        if (!active || document.hidden || node.getBoundingClientRect().bottom < 0) return
+        context = gsap.context(() => {
+          gsap.timeline({ defaults: { ease: 'power2.out' } })
+            .fromTo('[data-trace]', { strokeDashoffset: 1, opacity: .85 },
+              { strokeDashoffset: 0, duration: .46 })
+            .fromTo('[data-wash]', { opacity: .55 }, { opacity: 1, duration: .32 }, .08)
+            .fromTo('[data-endpoint]', { opacity: .65, scale: .92, transformOrigin: '50% 50%' },
+              { scale: 1, opacity: 1, duration: .18 }, .29)
+            .to('[data-trace]', { opacity: 0, duration: .16 }, .33)
+        }, node)
+      }).catch(() => { context?.revert() })
+    }, { threshold: .25 })
+    const stop = () => {
+      active = false
+      observer.disconnect()
+      context?.revert()
+    }
+    observer.observe(node)
+    node.addEventListener('pointerdown', stop, { once: true })
+    document.addEventListener('visibilitychange', stop)
+    return () => {
+      stop()
+      node.removeEventListener('pointerdown', stop)
+      document.removeEventListener('visibilitychange', stop)
+    }
+  }, [enabled, hasData])
+  return plot
+}
+
 /**
  * Area + line trend with a rounded y-scale, a hover crosshair and an optional
  * reference line (e.g. the monthly target). Sized by its container; the
@@ -46,6 +91,7 @@ export function TrendChart({
   className?: string
 }) {
   const gradientId = useId()
+  const plot = useTrendSequence(points.length > 1)
   const [hover, setHover] = useState<number | null>(null)
 
   const W = 640
@@ -91,6 +137,7 @@ export function TrendChart({
     <div className={cn('w-full', className)}>
       <div className="relative w-full" style={{ height }}>
       <svg
+        ref={plot}
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
         style={{ height }}
@@ -132,7 +179,7 @@ export function TrendChart({
           />
         )}
 
-        <path className="trend-line" d={area} fill={`url(#${gradientId})`} />
+        <path data-wash="" d={area} fill={`url(#${gradientId})`} />
         <path
           d={line}
           fill="none"
@@ -143,6 +190,9 @@ export function TrendChart({
           vectorEffect="non-scaling-stroke"
         />
 
+        <path data-trace="" d={line} fill="none" stroke="rgb(var(--leaf))"
+          strokeWidth="3" pathLength="1" strokeDasharray="1 1" opacity="0" pointerEvents="none" />
+
         {/* Markers: the peak and the latest month get a dot; the rest appear
             on hover. Each carries a surface ring so it stays legible. */}
         {points.map((p, i) => {
@@ -151,6 +201,7 @@ export function TrendChart({
           return (
             <circle
               key={i}
+              data-endpoint={i === lastIndex ? true : undefined}
               cx={x(i)}
               cy={y(p.value)}
               r={4.5}
@@ -279,6 +330,8 @@ export function HeatGrid({
   emptyLabel?: string
   className?: string
 }) {
+  const enabled = useMovement()
+  const order = cells.map(cell => cell.id).join()
   return (
     <ul
       className={cn(
@@ -295,10 +348,10 @@ export function HeatGrid({
         </>
         const style = cn('flex h-full flex-col items-center justify-center rounded-md border px-1 py-1.5 text-xs sm:text-[13px]', BAND_STYLE[band])
         return (
-          <li key={c.id}>
-            {c.href ? <Link href={c.href} prefetch={false} title={c.detail} className={cn(style, 'ring-focus transition-transform hover:-translate-y-0.5')}>{content}</Link> :
+          <motion.li key={c.id} layoutDependency={order} layout={enabled && 'position'} transition={enabled ? selection : instant}>
+            {c.href ? <Link href={c.href} prefetch={false} title={c.detail} className={cn(style, 'ring-focus class-tile')}>{content}</Link> :
               <div title={c.detail} className={style}>{content}</div>}
-          </li>
+          </motion.li>
         )
       })}
     </ul>
@@ -316,27 +369,29 @@ export function BarList({
   items: { label: string; value: number; display: string; tone?: 'forest' | 'leaf' | 'clay' | 'danger' | 'info' }[]
   className?: string
 }) {
+  const enabled = useMovement()
+  const order = items.map(item => item.label).join()
   const max = Math.max(1, ...items.map((i) => i.value))
   return (
     <ul className={cn('flex flex-col gap-3', className)}>
       {items.map((item) => (
-        <li key={item.label} className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-3">
+        <motion.li layoutDependency={order} layout={enabled && 'position'} transition={enabled ? selection : instant} key={item.label} className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-3">
           <span className="truncate text-[13px] text-ink-2">{item.label}</span>
           <span className="h-2.5 w-full overflow-hidden rounded-pill bg-surface-2">
             <span
               className={cn(
-                'block h-full rounded-pill transition-[width] duration-700 ease-soft',
+                'progress-fill h-full rounded-pill',
                 item.tone === 'leaf' && 'bg-leaf',
                 item.tone === 'clay' && 'bg-clay',
                 item.tone === 'danger' && 'bg-danger',
                 item.tone === 'info' && 'bg-info',
                 (!item.tone || item.tone === 'forest') && 'bg-forest',
               )}
-              style={{ width: `${Math.max(0, (item.value / max) * 100)}%` }}
+              style={{ transform: `scaleX(${Math.max(0, item.value / max)})` }}
             />
           </span>
           <span className="tabular text-[13px] font-semibold text-ink">{item.display}</span>
-        </li>
+        </motion.li>
       ))}
     </ul>
   )

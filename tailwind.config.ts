@@ -107,66 +107,19 @@ const config: Config = {
       },
 
       transitionTimingFunction: {
-        /* One soft-overshoot curve for the whole product. */
+        /* Match the shared CSS release curve. */
         soft: 'cubic-bezier(0.22, 1, 0.36, 1)',
         'soft-in': 'cubic-bezier(0.4, 0, 0.2, 1)',
       },
 
       keyframes: {
-        'fade-up': {
-          from: { opacity: '0', transform: 'translateY(8px)' },
-          to: { opacity: '1', transform: 'translateY(0)' },
-        },
-        'fade-in': {
-          from: { opacity: '0' },
-          to: { opacity: '1' },
-        },
-        'slide-in': {
-          from: { opacity: '0', transform: 'translateX(-12px)' },
-          to: { opacity: '1', transform: 'translateX(0)' },
-        },
-        'slide-up': {
-          from: { opacity: '0', transform: 'translateY(16px)' },
-          to: { opacity: '1', transform: 'translateY(0)' },
-        },
-        'pop-in': {
-          from: { opacity: '0', transform: 'scale(0.97) translateY(8px)' },
-          to: { opacity: '1', transform: 'scale(1) translateY(0)' },
-        },
         shimmer: {
           from: { backgroundPosition: '200% 0' },
           to: { backgroundPosition: '-200% 0' },
         },
-        float: {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-12px)' },
-        },
-        'bounce-check': {
-          '0%': { transform: 'scale(0.6)', opacity: '0' },
-          '60%': { transform: 'scale(1.12)', opacity: '1' },
-          '100%': { transform: 'scale(1)', opacity: '1' },
-        },
-        'draw-in': {
-          from: { strokeDashoffset: '1000' },
-          to: { strokeDashoffset: '0' },
-        },
-        'grow-y': {
-          from: { transform: 'scaleY(0)' },
-          to: { transform: 'scaleY(1)' },
-        },
       },
-
       animation: {
-        'fade-up': 'fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both',
-        'fade-in': 'fade-in 0.25s ease both',
-        'slide-in': 'slide-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both',
-        'slide-up': 'slide-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both',
-        'pop-in': 'pop-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both',
         shimmer: 'shimmer 1.8s linear infinite',
-        float: 'float 7s ease-in-out infinite',
-        'bounce-check': 'bounce-check 0.32s cubic-bezier(0.22, 1, 0.36, 1) both',
-        'draw-in': 'draw-in 1.1s cubic-bezier(0.22, 1, 0.36, 1) both',
-        'grow-y': 'grow-y 0.6s cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

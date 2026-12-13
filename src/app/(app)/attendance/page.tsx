@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Clock3, RotateCcw, WifiOff, X } from 'lucide-react'
 
+import { ViewportLayer } from '@/components/movement'
 import { useSchoolData } from '@/components/school-workspace'
 import { useUnsaved } from '../_academic/use-unsaved'
 import { usePrefs } from '@/lib/i18n/provider'
@@ -368,7 +369,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
         )}
         {saved && (
           <div className="flex flex-wrap items-center gap-2 border-t border-line bg-leaf-dim px-4 py-2.5 text-xs font-medium text-leaf-ink">
-            <Check size={14} className="animate-bounce-check" aria-hidden />
+            <Check size={14} className="confirm-mark" aria-hidden />
             {t('att.alreadyMarked')} · {ta ? 'திருத்த, வருகை நிலையைத் தட்டவும்' : 'Tap a status to correct it'}
             {finalTime !== null && (
               <span className="tabular ml-auto font-mono font-semibold">
@@ -468,7 +469,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
                           aria-label={`${t(labelKey)} — ${ta ? s.name_ta : s.name}`}
                           title={t(labelKey)}
                           className={cn(
-                            'flex h-11 w-11 items-center justify-center rounded-pill border transition-all duration-150 ease-soft ring-focus-tight active:scale-90',
+                            'flex h-11 w-11 items-center justify-center rounded-pill border motion-control ring-focus-tight',
                             active
                               ? MARK_STYLE[value]
                               : cn('border-transparent bg-surface text-ink-3', HOVER_STYLE[value]),
@@ -490,15 +491,17 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
           Sits above the mobile tab bar and clears it; the roster carries
           matching bottom margin so the last student is never hidden. */}
       {!saved && students.length > 0 && (
-        <div className="no-print fixed inset-x-0 bottom-[var(--tabbar)] z-20 border-t border-line bg-surface px-4 py-3 shadow-lift lg:bottom-0 lg:left-[var(--rail-width,16rem)] lg:px-8">
-          <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-ink" role="status">
-              {complete ? hasSavedMarks ? (ta ? 'திருத்தங்கள்' : 'Corrections') + ' · ' + changed.length : t('att.readyToSubmit') : remaining + ' ' + t('att.remaining')}
-            </span>
-            {complete ? <Button onClick={() => setReview(true)} loading={saving}>{reviewLabel}</Button>
-              : <Button variant="outline" onClick={counts.done ? markRestPresent : () => setConfirmAllOpen(true)}>{t(counts.done ? 'att.markRestPresent' : 'att.markAllPresent')}</Button>}
+        <ViewportLayer>
+          <div className="no-print fixed inset-x-0 bottom-[var(--tabbar)] z-20 border-t border-line bg-surface px-4 py-3 shadow-lift lg:bottom-0 lg:left-[var(--rail-width,16rem)] lg:px-8">
+            <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-ink" role="status">
+                {complete ? hasSavedMarks ? (ta ? 'திருத்தங்கள்' : 'Corrections') + ' · ' + changed.length : t('att.readyToSubmit') : remaining + ' ' + t('att.remaining')}
+              </span>
+              {complete ? <Button onClick={() => setReview(true)} loading={saving}>{reviewLabel}</Button>
+                : <Button variant="outline" onClick={counts.done ? markRestPresent : () => setConfirmAllOpen(true)}>{t(counts.done ? 'att.markRestPresent' : 'att.markAllPresent')}</Button>}
+            </div>
           </div>
-        </div>
+        </ViewportLayer>
       )}
 
       <Modal open={review} onClose={() => setReview(false)}
