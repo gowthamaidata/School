@@ -373,13 +373,16 @@ body {
     position: static !important;
     display: block;
     border: 0;
+    background: white;
+    animation: none;
+    max-width: none;
     max-height: none;
     width: 100%;
     box-shadow: none;
   }
   [data-school-dialog]:has(.print-area) > [aria-hidden],
   [data-school-dialog] [role='dialog']:has(.print-area) > :not(:has(.print-area)),
-  [data-school-dialog] .thin-scroll:has(.print-area) > :not(.print-area) {
+  [data-school-dialog] .thin-scroll:has(> .print-area) > :not(.print-area) {
     display: none !important;
   }
   [data-school-dialog] .thin-scroll:has(.print-area) {
@@ -555,6 +558,8 @@ html[data-motion='off'] *::after {
     --forest: 0 97 80;
     --leaf: 0 96 60;
     --danger: 169 32 57;
+    --leaf-ink: 8 111 82;
+    --danger-ink: 168 50 63;
     color: rgb(var(--ink));
     color-scheme: light;
   }
