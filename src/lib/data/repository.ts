@@ -153,7 +153,8 @@ const demoRepo = {
       out = out.filter(
         (s) =>
           s.name.toLowerCase().includes(q) ||
-          s.name_ta.includes(q) ||
+          s.name_ta.toLowerCase().includes(q) ||
+          s.guardian_name?.toLowerCase().includes(q) ||
           s.admission_no.toLowerCase().includes(q) ||
           s.father_name.toLowerCase().includes(q) ||
           s.guardian_phone.includes(q),
@@ -236,7 +237,7 @@ const demoRepo = {
   > {
     await delay(70)
     return Object.values(summaries)
-      .filter((s) => s.percentage < threshold)
+      .filter((s) => s.total > 0 && s.percentage < threshold)
       .map((summary) => {
         const student = studentById(summary.student_id)!
         return { student, summary, section: sectionById(student.section_id)! }
@@ -260,7 +261,7 @@ const demoRepo = {
         present,
         absent,
         percentage: rows.length ? pct(present, rows.length) : 0,
-        marked: rows.length > 0,
+        marked: rows.length > 0 && rows.length === sec.strength,
       }
     })
   },
@@ -300,6 +301,7 @@ const demoRepo = {
       joined = joined.filter(
         (r) =>
           r.student.name.toLowerCase().includes(q) ||
+          r.student.name_ta.toLowerCase().includes(q) ||
           r.student.admission_no.toLowerCase().includes(q) ||
           r.student.guardian_phone.includes(q),
       )
@@ -326,7 +328,7 @@ const demoRepo = {
       return
     }
     if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount !== Number(input.amount.toFixed(2))
-      || input.amount > rec.amount_due - rec.amount_paid) throw new Error('Invalid payment amount')
+      || Math.round(input.amount * 100) > Math.round(rec.amount_due * 100) - Math.round(rec.amount_paid * 100)) throw new Error('Invalid payment amount')
     rec.amount_paid = Number((rec.amount_paid + input.amount).toFixed(2))
     rec.status = rec.amount_paid === rec.amount_due ? 'paid' : 'partial'
     rec.paid_on = todayISO()
@@ -507,15 +509,17 @@ const demoRepo = {
     const todayRows = store.attendance.filter((a) => a.date === date)
     const present = todayRows.filter((r) => r.status !== 'absent').length
     const absent = todayRows.filter((r) => r.status === 'absent').length
-    const markedSections = new Set(todayRows.map((r) => r.section_id)).size
+    const markedSections = SECTIONS.filter(sec =>
+      sec.strength > 0 && todayRows.filter(row => row.section_id === sec.id).length === sec.strength,
+    ).length
 
     const termFees = store.fees.filter((f) => f.term === CURRENT_TERM)
-    const collected = termFees.reduce((s, f) => s + f.amount_paid, 0)
-    const target = termFees.reduce((s, f) => s + f.amount_due, 0)
+    const collected = termFees.reduce((s, f) => s + Math.round(f.amount_paid * 100), 0) / 100
+    const target = termFees.reduce((s, f) => s + Math.round(f.amount_due * 100), 0) / 100
     const defaulters = termFees.filter((f) => f.status !== 'paid').length
 
     const lowAttendance = Object.values(summaries).filter(
-      (s) => s.percentage < 75,
+      (s) => s.total > 0 && s.percentage < 75,
     ).length
 
     return {
@@ -527,7 +531,7 @@ const demoRepo = {
       sections_total: SECTIONS.length,
       fees_collected: collected,
       fees_target: target,
-      fees_outstanding: target - collected,
+      fees_outstanding: Number((target - collected).toFixed(2)),
       collection_pct: pct(collected, target),
       defaulter_count: defaulters,
       low_attendance_count: lowAttendance,
@@ -552,8 +556,8 @@ const demoRepo = {
       .sort(([a], [b]) => a.localeCompare(b))
       .slice(-6)
       .map(([month, amount]) => ({
-        month: new Date(`${month}-01`).toLocaleDateString('en-IN', { month: 'short' }),
-        amount,
+        month,
+        amount: Number(amount.toFixed(2)),
       }))
   },
 
@@ -568,6 +572,7 @@ const demoRepo = {
     const child = STUDENTS.find(
       (s) => teacher.class_teacher_of.includes(s.section_id),
     ) ?? STUDENTS[0]
+    const sibling = STUDENTS.find(s => s.section_id !== child.section_id && s.name !== child.name)
 
     return [
       {
@@ -595,7 +600,7 @@ const demoRepo = {
         id: `par_${child.id}`, school_id: SCHOOL.id,
         name: child.father_name, role: 'parent',
         designation: `Parent of ${child.name}`, email: child.guardian_email,
-        student_id: child.id,
+        student_id: child.id, student_ids: sibling ? [child.id, sibling.id] : [child.id],
       },
     ]
   },

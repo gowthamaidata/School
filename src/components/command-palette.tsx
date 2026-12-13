@@ -1,9 +1,10 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { CornerDownLeft, Search, User } from 'lucide-react'
+import { CornerDownLeft, Search, User, X } from 'lucide-react'
 
+import { usePrefs } from '@/lib/i18n/provider'
 import { cn } from '@/lib/utils'
 import { useSession } from '@/lib/auth/session'
 import { repo } from '@/lib/data/repository'
@@ -29,49 +30,47 @@ export interface CommandItem {
  * filters instantly in memory and never touches the network again.
  */
 export function CommandPalette({
-  open,
   onClose,
   commands,
   canSeeStudents,
   placeholder = 'Search or jump to…',
 }: {
-  open: boolean
   onClose: () => void
   commands: CommandItem[]
   canSeeStudents: boolean
   placeholder?: string
 }) {
   const { user } = useSession()
+  const { locale, t } = usePrefs()
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [students, setStudents] = useState<Student[]>([])
-  const [sections, setSections] = useState<ClassSection[]>([])
+  const [sections, setSections] = useState<ClassSection[] | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
-  const inputRef = useRef<HTMLInputElement | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [failed, setFailed] = useState(false)
 
 
   useEffect(() => {
-    if (!open || !canSeeStudents) return
+    if (!canSeeStudents) return
     let active = true
     Promise.all([repo.getStudents(), repo.getSections()]).then(([s, sec]) => {
       if (!active) return
       setStudents(user?.role === 'teacher' ? s.filter(row => user.section_ids?.includes(row.section_id)) : s)
       setSections(sec)
-    })
+    }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
-  }, [open, canSeeStudents, user])
+  }, [canSeeStudents, user])
 
-  useEffect(() => {
-    if (open) {
-      setQuery('')
-      setActive(0)
-      requestAnimationFrame(() => inputRef.current?.focus())
-    }
-  }, [open])
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
 
   const sectionLabel = useCallback(
-    (id: string) => sections.find((s) => s.id === id)?.label ?? '',
+    (id: string) => sections?.find((s) => s.id === id)?.label ?? '',
     [sections],
   )
 
@@ -95,15 +94,15 @@ export function CommandPalette({
             .slice(0, 6)
             .map((s) => ({
               id: `student-${s.id}`,
-              label: s.name,
-              hint: `${s.admission_no} · Class ${sectionLabel(s.section_id)}`,
-              group: 'Students',
+              label: locale === 'ta' && s.name_ta ? s.name_ta : s.name,
+              hint: `${s.admission_no} · ${t('common.class')} ${sectionLabel(s.section_id)}`,
+              group: t('nav.students'),
               icon: <User size={15} />,
               run: () => router.push(`/students/${s.id}`),
             }))
         : []
     return [...nav, ...people]
-  }, [query, commands, students, canSeeStudents, router, sectionLabel])
+  }, [query, commands, students, canSeeStudents, router, sectionLabel, locale, t])
 
   // Keep the highlighted row in view when arrowing through a long list.
   useEffect(() => {
@@ -111,7 +110,7 @@ export function CommandPalette({
     node?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
-  if (!open) return null
+
 
   const groups = results.reduce<Record<string, CommandItem[]>>((acc, item) => {
     ;(acc[item.group] ??= []).push(item)
@@ -124,6 +123,7 @@ export function CommandPalette({
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActive((i) => (i + 1) % Math.max(1, results.length))
@@ -143,19 +143,24 @@ export function CommandPalette({
   let index = -1
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center p-4 pt-[12vh]">
-      <div className="absolute inset-0 animate-fade-in bg-ink/35 backdrop-blur-xs" onClick={onClose} aria-hidden />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={placeholder}
-        className="relative z-10 w-full max-w-lg animate-pop-in overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
-        onKeyDown={onKeyDown}
-      >
+    <dialog ref={dialogRef}
+      aria-label={placeholder}
+      className="command-dialog animate-pop-in rounded-2xl border border-line bg-surface text-ink shadow-pop"
+      onCancel={onClose}
+      onClick={e => {
+        if (e.target !== e.currentTarget) return
+        const box = e.currentTarget.getBoundingClientRect()
+        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) onClose()
+      }}
+    >
         <div className="flex items-center gap-3 border-b border-line px-4">
           <Search size={17} className="shrink-0 text-ink-3" aria-hidden />
           <input
-            ref={inputRef}
+            role="combobox"
+            aria-controls="palette-options"
+            aria-expanded="true"
+            aria-activedescendant={results[active] ? `choice-${active}` : undefined}
+            onKeyDown={onKeyDown}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
@@ -164,21 +169,24 @@ export function CommandPalette({
             placeholder={placeholder}
             aria-label={placeholder}
             aria-autocomplete="list"
-            className="h-14 w-full bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
+            className="h-14 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3"
           />
-          <kbd className="hidden shrink-0 rounded border border-line px-1.5 py-0.5 font-mono text-2xs text-ink-3 sm:block">
-            ESC
-          </kbd>
+          <button onClick={onClose} aria-label={t('common.close')} className="rounded-md p-2 text-ink-2 ring-focus hover:bg-surface-2">
+            <X size={19} />
+          </button>
         </div>
 
-        <div ref={listRef} className="thin-scroll max-h-[52vh] overflow-y-auto p-2">
+        {failed && <p className="p-3 text-sm text-danger" role="alert">
+          {locale === 'ta' ? 'மாணவர் பட்டியல் கிடைக்கவில்லை. மீண்டும் தேடலைத் திறக்கவும்.' : 'Student list unavailable. Reopen search to retry.'}
+        </p>}
+        <div ref={listRef} id="palette-options" role="listbox" aria-label={t('common.search')} className="thin-scroll max-h-[52dvh] overflow-y-auto p-2">
           {results.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-ink-3">
-              Nothing matches “{query}”.
+            <p role="option" aria-disabled="true" aria-selected="false" className="px-3 py-8 text-center text-sm text-ink-3">
+              {canSeeStudents && !sections && !failed ? t('common.loading') : t('common.noResults')}
             </p>
           ) : (
             Object.entries(groups).map(([group, items]) => (
-              <div key={group} className="mb-1 last:mb-0">
+              <div key={group} role="group" aria-label={group} className="mb-1 last:mb-0">
                 <div className="label px-3 py-1.5">{group}</div>
                 {items.map((item) => {
                   index += 1
@@ -187,12 +195,17 @@ export function CommandPalette({
                   return (
                     <button
                       key={item.id}
+                      id={`choice-${myIndex}`}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isActive}
+                      onMouseDown={e => e.preventDefault()}
                       data-active={isActive}
                       onMouseMove={() => setActive(myIndex)}
                       onClick={() => choose(item)}
                       className={cn(
                         'flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors',
-                        isActive ? 'bg-surface-2 text-ink' : 'text-ink-2',
+                        isActive ? 'bg-forest-dim text-ink' : 'text-ink-2',
                       )}
                     >
                       <span className={cn('shrink-0', isActive ? 'text-forest' : 'text-ink-3')}>
@@ -212,8 +225,7 @@ export function CommandPalette({
             ))
           )}
         </div>
-      </div>
-    </div>
+    </dialog>
   )
 }
 
@@ -223,6 +235,7 @@ export function useCommandPalette() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (document.querySelector('[data-school-dialog], .rail-drawer[open]')) return
         e.preventDefault()
         setOpen((v) => !v)
       }

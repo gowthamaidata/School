@@ -3,8 +3,8 @@
 import { useEffect } from 'react'
 
 /**
- * Registers the service worker that makes the app installable and lets
- * attendance keep working when a classroom has no signal.
+ * Registers the public install assets and offline fallback. Private
+ * school pages and API responses stay out of the service worker cache.
  * Only registers in production — a cached SW during `next dev` is a nuisance.
  */
 export function ServiceWorker() {

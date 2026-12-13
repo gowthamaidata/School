@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import React, { useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -49,7 +50,7 @@ export function TrendChart({
 
   const W = 640
   const H = height
-  const padL = 46
+  const padL = 82
   const padR = 14
   const padT = 14
   /* Month labels are HTML below the plot, so the plot only needs enough
@@ -69,7 +70,7 @@ export function TrendChart({
   const innerW = W - padL - padR
   const innerH = H - padT - padB
   const x = (i: number) =>
-    padL + (points.length === 1 ? innerW / 2 : (i / (points.length - 1)) * innerW)
+    padL + (i + 0.5) * innerW / points.length
   const y = (v: number) => padT + innerH - (v / max) * innerH
 
   const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i)} ${y(p.value)}`).join(' ')
@@ -77,7 +78,7 @@ export function TrendChart({
 
   const peakIndex = points.reduce((best, p, i) => (p.value > points[best].value ? i : best), 0)
   const lastIndex = points.length - 1
-  const activeIndex = hover ?? lastIndex
+  const activeIndex = Math.min(hover ?? lastIndex, lastIndex)
 
   function compact(n: number) {
     if (n >= 10_000_000) return `${(n / 10_000_000).toFixed(1)}Cr`
@@ -131,7 +132,7 @@ export function TrendChart({
           />
         )}
 
-        <path d={area} fill={`url(#${gradientId})`} />
+        <path className="trend-line" d={area} fill={`url(#${gradientId})`} />
         <path
           d={line}
           fill="none"
@@ -149,7 +150,7 @@ export function TrendChart({
           if (!shown) return null
           return (
             <circle
-              key={p.label}
+              key={i}
               cx={x(i)}
               cy={y(p.value)}
               r={4.5}
@@ -176,12 +177,13 @@ export function TrendChart({
         {/* Generous invisible hit areas — bigger than the marks. */}
         {points.map((p, i) => (
           <rect
-            key={`hit-${p.label}`}
+            key={`hit-${i}`}
             x={x(i) - innerW / (points.length * 2)}
             y={padT}
             width={innerW / points.length}
             height={innerH}
             fill="transparent"
+            onPointerDown={() => setHover(i)}
             onMouseEnter={() => setHover(i)}
           />
         ))}
@@ -206,13 +208,15 @@ export function TrendChart({
       <div className="mt-1 flex" style={{ paddingLeft: `${(padL / W) * 100}%`, paddingRight: `${(padR / W) * 100}%` }}>
         {points.map((p, i) => (
           <button
-            key={p.label}
+            key={i}
             type="button"
             onMouseEnter={() => setHover(i)}
             onFocus={() => setHover(i)}
+            onClick={() => setHover(i)}
+            aria-label={p.label + ' · ' + p.display}
             onBlur={() => setHover(null)}
             className={cn(
-              'flex-1 rounded py-1 text-center text-2xs font-medium transition-colors ring-focus-tight',
+              'min-h-10 flex-1 rounded text-center text-2xs font-medium transition-colors ring-focus-tight',
               i === activeIndex ? 'text-ink' : 'text-ink-3',
             )}
           >
@@ -221,7 +225,7 @@ export function TrendChart({
         ))}
       </div>
 
-      <div className="mt-2 flex items-baseline gap-2 border-t border-line pt-3">
+      <div className="mt-2 flex flex-wrap items-baseline gap-2 border-t border-line pt-3">
         <span className="label">{points[activeIndex].label}</span>
         <span className="tabular font-display text-lg font-semibold text-ink">
           {points[activeIndex].display}
@@ -284,25 +288,16 @@ export function HeatGrid({
     >
       {cells.map((c) => {
         const band = bandFor(c.value)
-        const Tag = c.href ? 'a' : 'div'
+        const content = <>
+          <span className="font-semibold">{c.label}</span>
+          <span className="tabular font-medium">{c.value === null ? emptyLabel : c.value + '%'}</span>
+          <span className="sr-only">{c.detail}</span>
+        </>
+        const style = cn('flex h-full flex-col items-center justify-center rounded-md border px-1 py-1.5 text-xs sm:text-[13px]', BAND_STYLE[band])
         return (
           <li key={c.id}>
-            <Tag
-              {...(c.href ? { href: c.href } : {})}
-              className={cn(
-                'flex h-full flex-col justify-between gap-2 rounded-md border p-2.5 transition-all duration-200 ease-soft',
-                c.href && 'ring-focus hover:-translate-y-[2px] hover:shadow-card',
-                BAND_STYLE[band],
-              )}
-            >
-              <div className="flex items-baseline justify-between gap-1">
-                <span className="truncate text-[13px] font-semibold">{c.label}</span>
-                <span className="tabular shrink-0 text-sm font-semibold">
-                  {c.value === null ? emptyLabel : `${Math.round(c.value)}%`}
-                </span>
-              </div>
-              {c.detail && <span className="truncate text-2xs">{c.detail}</span>}
-            </Tag>
+            {c.href ? <Link href={c.href} prefetch={false} title={c.detail} className={cn(style, 'ring-focus transition-transform hover:-translate-y-0.5')}>{content}</Link> :
+              <div title={c.detail} className={style}>{content}</div>}
           </li>
         )
       })}
@@ -337,7 +332,7 @@ export function BarList({
                 item.tone === 'info' && 'bg-info',
                 (!item.tone || item.tone === 'forest') && 'bg-forest',
               )}
-              style={{ width: `${Math.max(2, (item.value / max) * 100)}%` }}
+              style={{ width: `${Math.max(0, (item.value / max) * 100)}%` }}
             />
           </span>
           <span className="tabular text-[13px] font-semibold text-ink">{item.display}</span>

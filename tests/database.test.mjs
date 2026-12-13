@@ -21,7 +21,7 @@ before(async () => {
     grant usage on schema auth,public to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon,authenticated;
     alter default privileges in schema public grant all on sequences to anon,authenticated;`)
-  const migrations = ['01_schema','02_rls','04_workflows','05_fee_payments','06_admissions']
+  const migrations = ['01_schema','02_rls','04_workflows','05_fee_payments','06_admissions','07_reporting']
   for (let pass=0; pass<2; pass++) for (const file of migrations) {
     await db.exec(await readFile(new URL('../supabase/'+file+'.sql', import.meta.url),'utf8'))
   }
@@ -104,4 +104,67 @@ test('office admission creates the class roll and configured fee together', asyn
   await as(3); const pupil = await admit(); await assert.rejects(admit())
   assert.equal(Number(await first('select amount_due from fee_records where student_id=$1',[pupil])),1500)
   await as(4); assert.equal(await count('students'),2)
+})
+
+test('daily reporting keeps alumni records but counts only the current active roll', async () => {
+  await as(1)
+  const summary = () => first('select school_day_summary(current_date)')
+  const baseline = await summary()
+  await db.exec('reset role')
+  await sql("insert into sections(id,school_id,standard,section,academic_year) values($1,$2,8,'A','2025–26')",[id(90),id(10)])
+  for (const [pupil,section] of [[91,90],[92,20]]) {
+    await sql("insert into students(id,school_id,section_id,admission_no,name) values($1,$2,$3,$4,'Alumnus')",[id(pupil),id(10),id(section),String(pupil)])
+    await sql("insert into attendance(school_id,student_id,section_id,date,status) values($1,$2,$3,current_date,'absent')",[id(10),id(pupil),id(section)])
+  }
+  await sql("update students set active=false where id=$1",[id(92)])
+  await as(1)
+  assert.deepEqual(await summary(), baseline)
+  assert.equal(await first('select count(*)::int from attendance where student_id in ($1,$2)',[id(91),id(92)]),2)
+  for (const actor of [4,6,7]) {
+    await as(actor)
+    assert.equal(await summary(), null)
+  }
+})
+
+test('ledger rejects non-finite values and settles the exact remaining paise', async () => {
+  await db.exec('reset role')
+  await sql("insert into fee_records(id,school_id,student_id,amount_due,term,due_date) values($1,$2,$3,10,3,current_date)",[id(93),id(10),id(30)])
+  await as(3)
+  const pay = (amount, key) => first("select collect_fee($1,$2,'UPI',$3)",[id(93),amount,id(key)])
+  await assert.rejects(pay('NaN',94))
+  await assert.rejects(pay('0.001',95))
+  await pay('9.99',96)
+  await pay('0.01',97)
+  assert.equal(await first('select status from fee_records where id=$1',[id(93)]),'paid')
+  assert.equal(Number(await first('select balance_after from fee_payments where id=$1',[id(97)])),0)
+})
+
+test('a class is pending after mid-day admission until the new pupil is marked', async () => {
+  await as(1)
+  const snapshot = () => first('select school_day_summary(current_date)')
+  const partial = await snapshot()
+  assert.equal(partial.present_today, 1)
+  assert.equal(partial.sections_marked, 0)
+  const admitted = await first("select id from students where admission_no='TN/100'")
+  await as(4)
+  await sql("insert into attendance(school_id,student_id,section_id,date,status) values($1,$2,$3,current_date,'late')", [id(10),admitted,id(20)])
+  await as(1)
+  const completed = await snapshot()
+  assert.equal(completed.sections_marked, 1)
+  assert.equal(completed.present_today, 2)
+})
+
+test('academic reporting excludes prior years without dropping historical rows', async () => {
+  await as(1)
+  assert.equal(await first('select count(*)::int from attendance_summary where student_id=$1',[id(91)]), 0)
+  assert.equal(await first('select count(*)::int from attendance where student_id=$1',[id(91)]), 1)
+  await db.exec('reset role; set role anon')
+  await assert.rejects(count('attendance_summary'))
+})
+
+test('invalid new invoices fail before they can affect totals', async () => {
+  await db.exec('reset role')
+  for (const [due,paid] of [['NaN',0],[-5,0],[100,-1],[200,201],[10,'NaN']]) {
+    await assert.rejects(sql('insert into fee_records(school_id,student_id,term,amount_due,amount_paid,due_date) values($1,$2,2,$3,$4,current_date)',[id(10),id(30),due,paid]), { code: '23514' })
+  }
 })

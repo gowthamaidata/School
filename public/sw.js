@@ -1,5 +1,5 @@
 // Cache public installation assets only. School pages and data always use the network.
-const CACHE = 'palli-public-v3'
+const CACHE = 'palli-public-v4'
 const ASSETS = ['/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()))

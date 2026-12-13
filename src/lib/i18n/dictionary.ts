@@ -125,8 +125,8 @@ const dict = {
   'dash.ofTarget': { en: 'of term target', ta: 'பருவ இலக்கில்' },
   'dash.lowAttendance': { en: 'Low attendance alerts', ta: 'குறைந்த வருகை எச்சரிக்கை' },
   'dash.lowAttendanceHelp': {
-    en: 'Students below 75% this term — TN board requires 75% to sit exams',
-    ta: 'இப்பருவத்தில் 75%க்கும் குறைவானோர் — தேர்வெழுத 75% வருகை அவசியம்',
+    en: 'Students with recorded attendance below 75%',
+    ta: '75%க்கும் குறைவான வருகை உள்ள மாணவர்கள்',
   },
   'dash.feeDefaulters': { en: 'Fee follow-up needed', ta: 'கட்டணம் தொடர்பு தேவை' },
   'dash.upcomingExams': { en: 'Upcoming exams', ta: 'வரவிருக்கும் தேர்வுகள்' },
@@ -139,8 +139,8 @@ const dict = {
   'dash.needsYou': { en: 'Needs you today', ta: 'இன்று உங்கள் கவனம் தேவை' },
   'dash.allClear': { en: 'Nothing needs you right now', ta: 'இப்போது கவனம் தேவைப்படுவது எதுவும் இல்லை' },
   'dash.allClearHint': {
-    en: 'Every class is marked and no family is overdue. The school is running clean today.',
-    ta: 'அனைத்து வகுப்புகளும் பதிவாகிவிட்டன, நிலுவைக் குடும்பங்களும் இல்லை.',
+    en: 'No pending actions for your role.',
+    ta: 'உங்கள் பணிகள் எதுவும் நிலுவையில் இல்லை.',
   },
   'dash.marked': { en: 'marked', ta: 'பதிவானது' },
   'dash.pendingClasses': { en: 'Mark the remaining classes', ta: 'மீதமுள்ள வகுப்புகளைப் பதிவு செய்' },
@@ -301,7 +301,7 @@ const dict = {
 
   'par.greeting': { en: 'Hello', ta: 'வணக்கம்' },
   'par.homework': { en: "Your child's homework", ta: 'உங்கள் குழந்தையின் வீட்டுப்பாடம்' },
-  'par.attendanceSummary': { en: 'Attendance this term', ta: 'இப்பருவ வருகை' },
+  'par.attendanceSummary': { en: 'Recorded attendance', ta: 'வருகை விவரம்' },
   'par.feeDue': { en: 'Fee due', ta: 'செலுத்த வேண்டிய கட்டணம்' },
   'par.latestMarks': { en: 'Latest exam results', ta: 'சமீபத்திய தேர்வு முடிவுகள்' },
   'par.announcements': { en: 'School announcements', ta: 'பள்ளி அறிவிப்புகள்' },

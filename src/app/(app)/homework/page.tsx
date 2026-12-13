@@ -2,9 +2,10 @@
 
 import { useSchoolData } from '@/components/school-workspace'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, NotebookPen, Plus, Trash2, TriangleAlert } from 'lucide-react'
 
+import { useUnsaved } from '../_academic/use-unsaved'
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
 import { repo } from '@/lib/data/repository'
@@ -19,14 +20,14 @@ import {
 function tomorrowISO(): string {
   const d = new Date()
   d.setDate(d.getDate() + 1)
-  return d.toISOString().slice(0, 10)
+  return todayISO(d)
 }
 
 /** A week back, so the list shows what was set recently without going stale. */
 function weekAgoISO(): string {
   const d = new Date()
   d.setDate(d.getDate() - 6)
-  return d.toISOString().slice(0, 10)
+  return todayISO(d)
 }
 
 export default function HomeworkPage() {
@@ -41,53 +42,50 @@ export default function HomeworkPage() {
       return allSections.filter((s) => user.section_ids?.includes(s.id))
     }
     return allSections
-  }, [user])
+  }, [user, allSections])
 
-  const [sectionId, setSectionId] = useState('')
+  const [sectionId, setSectionId] = useState(mySections[0]?.id ?? '')
   const [items, setItems] = useState<Homework[]>([])
   const [coverage, setCoverage] = useState<HomeworkCoverageRow[]>([])
   const [loading, setLoading] = useState(true)
 
-  const [subjectId, setSubjectId] = useState('')
+  const [preferredSubject, setSubjectId] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [dueOn, setDueOn] = useState(tomorrowISO())
   const [saving, setSaving] = useState(false)
+  useUnsaved(!!(title.trim() || body.trim()), locale)
   const [toast, setToast] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
 
-  // Default to the first section this user is allowed to post for.
-  useEffect(() => {
-    if (!sectionId && mySections.length > 0) setSectionId(mySections[0].id)
-  }, [mySections, sectionId])
-
-  const section = allSections.find((s) => s.id === sectionId)
+  const section = mySections.find(s => s.id === sectionId)
   const subjects = section ? allSubjects.filter(s => s.standards.includes(section.standard)) : []
-
-  // Keep the subject valid when the class changes — a Std 3 class has no Physics.
-  useEffect(() => {
-    if (subjects.length === 0) return
-    if (!subjects.some((s) => s.id === subjectId)) setSubjectId(subjects[0].id)
-  }, [subjects, subjectId])
-
-  const load = useCallback(async () => {
-    if (!sectionId) return
+  const subjectId = subjects.find(s => s.id === preferredSubject)?.id ?? subjects[0]?.id ?? ''
+  const [revision, setRevision] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const showCoverage = can('view_dashboard') && user?.role !== 'teacher'
+  function refresh() {
+    setFailed(false)
     setLoading(true)
-    const [rows, cov] = await Promise.all([
-      repo.getHomework({ sectionId, onOrAfter: weekAgoISO() }),
-      repo.getHomeworkCoverage(),
-    ])
-    setItems(rows)
-    setCoverage(cov)
-    setLoading(false)
-  }, [sectionId])
-
+    setRevision(n => n + 1)
+  }
   useEffect(() => {
-    load()
-  }, [load])
+    if (!sectionId) return
+    let active = true
+    Promise.all([
+      repo.getHomework({ sectionId, onOrAfter: weekAgoISO() }),
+      showCoverage ? repo.getHomeworkCoverage() : Promise.resolve([]),
+    ]).then(([rows, cov]) => {
+      if (!active) return
+      setItems(rows)
+      setCoverage(cov)
+      setLoading(false)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [sectionId, revision, showCoverage])
 
   async function save() {
-    if (!user || !sectionId || !subjectId) return
+    if (!user || !sectionId || !canSave || dueOn < todayISO()) return
     setSaving(true)
     try {
       await repo.saveHomework({
@@ -102,7 +100,7 @@ export default function HomeworkPage() {
       setBody('')
       setDueOn(tomorrowISO())
       setToast(`${t('hw.posted')} · ${t('common.class')} ${section?.label ?? ''}`)
-      load()
+      refresh()
     } catch (err) {
       console.error('[homework] save failed', err)
       setToast(t('common.error'))
@@ -112,21 +110,26 @@ export default function HomeworkPage() {
   }
 
   async function remove(id: string) {
-    await repo.deleteHomework(id)
-    setToast(t('hw.deleted'))
-    load()
+    setSaving(true)
+    try {
+      await repo.deleteHomework(id)
+      setToast(t('hw.deleted'))
+      refresh()
+    } catch {
+      setToast(t('common.error'))
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const canSave = title.trim().length > 2 && body.trim().length > 4 && !!subjectId
+  const canSave = title.trim().length > 2 && body.trim().length > 4 && !!subjectId && dueOn >= todayISO() && !saving
 
   const today = todayISO()
   const todaysItems = items.filter((h) => h.assigned_on === today)
   const earlier = items.filter((h) => h.assigned_on !== today)
   const pendingClasses = coverage.filter((c) => c.count === 0)
 
-  // Only office roles get the school-wide compliance view. A teacher seeing
-  // which of their colleagues has not posted is a staffroom problem.
-  const showCoverage = can('view_dashboard') && user?.role !== 'teacher'
+  if (!section) return <Empty title={locale === 'ta' ? 'வகுப்பு ஒதுக்கப்படவில்லை' : 'No class assigned'} />
 
   return (
     <>
@@ -141,7 +144,7 @@ export default function HomeworkPage() {
       />
 
       {/* ── Principal's view: who has not posted today ──── */}
-      {showCoverage && (
+      {showCoverage && !loading && coverage.length > 0 && (
         <Card
           className={`mb-4 flex flex-wrap items-center gap-3 p-4 ${
             pendingClasses.length > 0 ? 'border-clay/25 bg-clay-dim' : ''
@@ -149,7 +152,7 @@ export default function HomeworkPage() {
         >
           <span
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-pill ${
-              pendingClasses.length > 0 ? 'bg-peach/50 text-clay' : 'bg-mint/45 text-leaf'
+              pendingClasses.length > 0 ? 'bg-peach/50 text-clay-ink' : 'bg-mint/45 text-leaf-ink'
             }`}
             aria-hidden
           >
@@ -178,14 +181,14 @@ export default function HomeworkPage() {
         </Card>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(320px,380px)_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)]">
         {/* ── Composer ─────────────────────────────────── */}
-        <Card className="h-fit lg:sticky lg:top-6">
+        <Card className="h-fit lg:sticky lg:top-20">
           <CardHeader title={t('hw.assign')} hint={t('hw.parentsNotified')} />
-          <div className="space-y-3.5 p-4">
+          <fieldset disabled={saving} className="min-w-0 space-y-3.5 p-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t('hw.selectClass')}>
-                <Select value={sectionId} onChange={(e) => setSectionId(e.target.value)} aria-label={t('hw.selectClass')}>
+                <Select value={sectionId} onChange={(e) => {setSectionId(e.target.value); setItems([]); refresh()}} aria-label={t('hw.selectClass')}>
                   {mySections.map((s) => (
                     <option key={s.id} value={s.id}>
                       {t('common.class')} {s.label}
@@ -232,7 +235,7 @@ export default function HomeworkPage() {
               <Plus size={15} aria-hidden />
               {t('hw.assign')}
             </Button>
-          </div>
+          </fieldset>
         </Card>
 
         {/* ── What this class already has ──────────────── */}
@@ -243,7 +246,7 @@ export default function HomeworkPage() {
               hint={section ? `${t('common.class')} ${section.label} · ${formatDate(today, 'long')}` : undefined}
               action={<Badge tone={todaysItems.length > 0 ? 'leaf' : 'neutral'}>{todaysItems.length}</Badge>}
             />
-            {loading ? (
+            {failed ? <Empty title={t('common.error')} action={<Button onClick={refresh}>{t('common.retry')}</Button>} /> : loading ? (
               <div className="space-y-2 p-3">
                 {Array.from({ length: 2 }).map((_, i) => (
                   <Skeleton key={i} className="h-24" />
@@ -254,7 +257,7 @@ export default function HomeworkPage() {
                 title={t('hw.noneToday')}
                 hint={
                   locale === 'ta'
-                    ? 'இடதுபுறம் உள்ள படிவத்தில் இன்றைய பணியைப் பதிவிடுங்கள்.'
+                    ? 'படிவத்தில் இன்றைய பணியைப் பதிவிடுங்கள்.'
                     : 'Use the composer to post today’s work — parents see it instantly.'
                 }
                 icon={<NotebookPen size={26} />}
@@ -268,7 +271,7 @@ export default function HomeworkPage() {
             )}
           </Card>
 
-          {earlier.length > 0 && (
+          {!loading && earlier.length > 0 && (
             <Card>
               <CardHeader title={t('hw.recent')} action={<Badge tone="neutral">{earlier.length}</Badge>} />
               <div className="divide-y divide-line">
@@ -283,6 +286,7 @@ export default function HomeworkPage() {
 
       {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
       <ConfirmDialog
+        busy={saving}
         open={!!deleteId}
         onClose={() => setDeleteId(null)}
         onConfirm={async () => {
@@ -344,10 +348,10 @@ function HomeworkRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="info">{locale === 'ta' ? subject?.name_ta : subject?.name}</Badge>
-          <h3 className="text-sm font-semibold leading-snug text-ink">{hw.title}</h3>
+          <h3 className="break-words text-sm font-semibold leading-snug text-ink">{hw.title}</h3>
         </div>
 
-        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{hw.description}</p>
+        <p className="mt-1.5 break-words text-[13px] leading-relaxed text-ink-2">{hw.description}</p>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-ink-3">
           <span>{formatDate(hw.assigned_on)}</span>
@@ -367,7 +371,7 @@ function HomeworkRow({
         tone="danger"
         size="sm"
         onClick={onDelete}
-        className="opacity-100 transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+        className="opacity-100 transition-opacity focus-visible:opacity-100"
       >
         <Trash2 size={15} aria-hidden />
       </IconButton>

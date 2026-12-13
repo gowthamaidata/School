@@ -13,7 +13,7 @@
         place-items: center;
         padding: 24px;
         background: #f7f7f5;
-        color: #16241a;
+        color: #102944;
         font: 15px/1.7 'Inter', system-ui, -apple-system, sans-serif;
         text-align: center;
       }
@@ -33,7 +33,7 @@
         width: 52px; height: 52px;
         margin: 0 auto 18px;
         display: grid; place-items: center;
-        background: #1a3c2b;
+        background: #00675a;
         border-radius: 8px;
         color: #f7f7f5;
         font: 700 18px Georgia, serif;
@@ -42,7 +42,7 @@
       .hint { font-size: 14px; color: #46584b; margin-bottom: 20px; }
       .tamil { font-size: 13px; opacity: .75; margin-top: 6px; }
       button {
-        background: #1a3c2b; color: #fff; border: 0;
+        background: #00675a; color: #fff; border: 0;
         border-radius: 6px; padding: 11px 22px;
         font: 600 14px inherit; cursor: pointer;
       }
@@ -51,14 +51,14 @@
   </head>
   <body>
     <div class="card">
-      <div class="mark">TN</div>
+      <img class="mark" src="/icons/icon-192.png" alt="Palli">
       <h1>You are offline</h1>
       <p class="hint">
         Reconnect to open your school workspace. If your register is still open in another tab, return there and submit it after reconnecting.
-        <span class="tamil">பள்ளிப் பதிவுகளைத் திறக்க இணைய இணைப்பு தேவை. வருகைப் பதிவு திறந்திருந்தால் இணையம் திரும்பியதும் சமர்ப்பிக்கவும்.</span
+        <span lang="ta" class="tamil">பள்ளிப் பதிவுகளைத் திறக்க இணைய இணைப்பு தேவை. வருகைப் பதிவு திறந்திருந்தால் இணையம் திரும்பியதும் சமர்ப்பிக்கவும்.</span
         >
       </p>
-      <button onclick="location.reload()">Try again</button>
+      <button onclick="location.reload()">Try again · மீண்டும் முயல்க</button>
     </div>
   </body>
 </html>

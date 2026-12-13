@@ -2,44 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ═══════════════════════════════════════════════════════════
-   PALLI DESIGN SYSTEM — "Softly, for school"
-
-   Ground        warm off-white paper, never pure white
-   Accents       sage-mint, lavender, sky, peach, butter, blush
-   Geometry      graded radii — crisp controls, soft containers
-   Depth         diffused low-contrast shadows, no heavy borders
-   Motion        one soft curve, 150–350ms, always interruptible
-
-   Colour is used to carry meaning (present / late / absent /
-   pending / paid), not to decorate. Everything below is a token;
-   components never hard-code a colour.
-   ═══════════════════════════════════════════════════════════ */
-
+/* Palli · ink, sea glass and school paper */
 :root {
   color-scheme: light;
 
   /* ── Surfaces ─────────────────────────────────────────── */
-  --paper: 246 248 249;         /* page ground, warm off-white */
-  --surface: 255 255 255;       /* raised card */
-  --surface-2: 240 244 245;     /* quiet fill: table heads, inputs, chips */
-  --surface-3: 239 236 246;     /* pressed / hover on quiet fill */
+  --paper: 246 248 250; /* page ground, warm off-white */
+  --surface: 255 255 255; /* raised card */
+  --surface-2: 240 244 245; /* quiet fill: table heads, inputs, chips */
+  --surface-3: 229 238 243; /* pressed / hover on quiet fill */
 
   /* ── Structure — soft, barely-there lines ─────────────── */
   --line: 216 225 226;
-  --line-strong: 214 207 229;
+  --line-strong: 175 193 203;
 
   /* ── Ink — warm charcoal, never pure black.
         ink-2 and ink-3 are tuned to clear 4.5:1 on both --paper
         and --surface so supporting text stays readable. ────── */
-  --ink: 29 46 52;
-  --ink-2: 67 86 94;
-  --ink-3: 82 102 108;
+  --ink: 16 41 68;
+  --ink-2: 59 79 99;
+  --ink-3: 78 97 116;
 
   /* ── Semantic roles ───────────────────────────────────── */
   /* brand + positive: deep sage-violet that reads calm, not corporate */
-  --forest: 21 99 92;
-  --forest-2: 17 80 75;
+  --forest: 0 111 99;
+  --forest-2: 0 85 78;
   --forest-dim: 223 241 236;
   /* attention / in-progress: warm clay */
   --clay: 201 128 15;
@@ -58,7 +45,7 @@
      The mark colours above are tuned for fills and strokes; at 11px on a
      pale wash they fall under 4.5:1, so pills and inline status text use
      these darker steps of the same hues instead. */
-  --forest-ink: 17 80 75;
+  --forest-ink: 0 85 78;
   --leaf-ink: 8 111 82;
   --clay-ink: 138 90 12;
   --danger-ink: 168 50 63;
@@ -73,30 +60,31 @@
   --blush: 244 191 204;
 
   /* ── Type ─────────────────────────────────────────────── */
-  --font-sans: 'Outfit', 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Outfit', 'Quicksand', system-ui, sans-serif;
+  --font-sans:
+    'DM Sans Variable', 'Noto Sans Tamil Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'DM Sans Variable', 'Noto Sans Tamil Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --font-tamil: 'Noto Sans Tamil', 'Outfit', system-ui, sans-serif;
+  --font-tamil: 'DM Sans Variable', 'Noto Sans Tamil Variable', system-ui, sans-serif;
 
   /* ── Layout rhythm ────────────────────────────────────── */
-  --shell-nav: 16rem;           /* desktop sidebar width */
-  --tabbar: 4.25rem;            /* mobile bottom nav height */
+  --shell-nav: 16rem; /* desktop sidebar width */
+  --tabbar: 4.25rem; /* mobile bottom nav height */
 }
 
 .dark {
   color-scheme: dark;
 
-  --paper: 24 22 34;
-  --surface: 33 30 46;
-  --surface-2: 42 38 58;
-  --surface-3: 52 47 71;
+  --paper: 13 28 44;
+  --surface: 20 40 60;
+  --surface-2: 28 51 73;
+  --surface-3: 34 64 87;
 
-  --line: 55 50 74;
+  --line: 53 74 92;
   --line-strong: 74 67 98;
 
   --ink: 240 237 249;
   --ink-2: 191 184 212;
-  --ink-3: 152 145 175;
+  --ink-3: 169 185 204;
 
   --forest: 123 205 187;
   --forest-2: 151 223 209;
@@ -224,12 +212,7 @@ body {
   /* ── Loading ────────────────────────────────────────────── */
   .skeleton-shimmer {
     background-color: rgb(var(--surface-2));
-    background-image: linear-gradient(
-      100deg,
-      transparent 20%,
-      rgba(255, 255, 255, 0.7) 50%,
-      transparent 80%
-    );
+    background-image: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.7) 50%, transparent 80%);
     background-size: 200% 100%;
     background-repeat: no-repeat;
     animation: shimmer 1.8s linear infinite;
@@ -250,18 +233,42 @@ body {
   .stagger-in > * {
     animation: fade-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  .stagger-in > *:nth-child(1) { animation-delay: 0ms; }
-  .stagger-in > *:nth-child(2) { animation-delay: 35ms; }
-  .stagger-in > *:nth-child(3) { animation-delay: 70ms; }
-  .stagger-in > *:nth-child(4) { animation-delay: 105ms; }
-  .stagger-in > *:nth-child(5) { animation-delay: 140ms; }
-  .stagger-in > *:nth-child(6) { animation-delay: 175ms; }
-  .stagger-in > *:nth-child(7) { animation-delay: 210ms; }
-  .stagger-in > *:nth-child(8) { animation-delay: 245ms; }
-  .stagger-in > *:nth-child(9) { animation-delay: 280ms; }
-  .stagger-in > *:nth-child(10) { animation-delay: 315ms; }
-  .stagger-in > *:nth-child(11) { animation-delay: 350ms; }
-  .stagger-in > *:nth-child(12) { animation-delay: 385ms; }
+  .stagger-in > *:nth-child(1) {
+    animation-delay: 0ms;
+  }
+  .stagger-in > *:nth-child(2) {
+    animation-delay: 35ms;
+  }
+  .stagger-in > *:nth-child(3) {
+    animation-delay: 70ms;
+  }
+  .stagger-in > *:nth-child(4) {
+    animation-delay: 105ms;
+  }
+  .stagger-in > *:nth-child(5) {
+    animation-delay: 140ms;
+  }
+  .stagger-in > *:nth-child(6) {
+    animation-delay: 175ms;
+  }
+  .stagger-in > *:nth-child(7) {
+    animation-delay: 210ms;
+  }
+  .stagger-in > *:nth-child(8) {
+    animation-delay: 245ms;
+  }
+  .stagger-in > *:nth-child(9) {
+    animation-delay: 280ms;
+  }
+  .stagger-in > *:nth-child(10) {
+    animation-delay: 315ms;
+  }
+  .stagger-in > *:nth-child(11) {
+    animation-delay: 350ms;
+  }
+  .stagger-in > *:nth-child(12) {
+    animation-delay: 385ms;
+  }
 
   /* ── Scrollbars ─────────────────────────────────────────── */
   .thin-scroll {
@@ -282,7 +289,13 @@ body {
 
   /* Horizontal scrollers fade at the edge so it's clear there is more. */
   .edge-fade {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 12px,
+      #000 calc(100% - 12px),
+      transparent
+    );
     mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent);
   }
 
@@ -352,12 +365,197 @@ body {
 }
 
 @media print {
-  body:has([data-school-dialog] .print-area) > :not([data-school-dialog]) { display: none !important; }
-  [data-school-dialog]:has(.print-area), [data-school-dialog] [role="dialog"]:has(.print-area) {
-    position: static !important; display: block; border: 0; max-height: none; width: 100%; box-shadow: none;
+  body:has([data-school-dialog] .print-area) > :not([data-school-dialog]) {
+    display: none !important;
+  }
+  [data-school-dialog]:has(.print-area),
+  [data-school-dialog] [role='dialog']:has(.print-area) {
+    position: static !important;
+    display: block;
+    border: 0;
+    max-height: none;
+    width: 100%;
+    box-shadow: none;
   }
   [data-school-dialog]:has(.print-area) > [aria-hidden],
-  [data-school-dialog] [role="dialog"]:has(.print-area) > :not(:has(.print-area)),
-  [data-school-dialog] .thin-scroll:has(.print-area) > :not(.print-area) { display: none !important; }
-  [data-school-dialog] .thin-scroll:has(.print-area) { overflow: visible; padding: 0; }
+  [data-school-dialog] [role='dialog']:has(.print-area) > :not(:has(.print-area)),
+  [data-school-dialog] .thin-scroll:has(.print-area) > :not(.print-area) {
+    display: none !important;
+  }
+  [data-school-dialog] .thin-scroll:has(.print-area) {
+    overflow: visible;
+    padding: 0;
+  }
+}
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:focus-visible {
+  outline: 3px solid rgb(var(--forest));
+  outline-offset: 3px;
+}
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+button:enabled:active {
+  transform: scale(0.985);
+}
+html[lang='ta'] :is(h1, h2, h3, button, span, label, p, .label) {
+  line-height: 1.6;
+  letter-spacing: normal;
+}
+html[lang='ta'] :is(button, label, td, dd, h1, h2, h3, p) {
+  overflow-wrap: anywhere;
+}
+html[lang='ta'] button:not(.truncate, .utility, .rail-control) {
+  height: auto;
+  min-height: 40px;
+  white-space: normal;
+}
+.dark :is(.bg-forest, .bg-danger, .bg-forest-2, .bg-leaf).text-white {
+  color: rgb(var(--paper));
+}
+@media (max-width: 640px) {
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+    max-width: 100%;
+  }
+  button {
+    max-width: 100%;
+  }
+  main {
+    overflow-wrap: anywhere;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']) :is(body, .card, input, select, textarea) {
+    transition:
+      background-color 0.24s var(--ease-out),
+      color 0.18s,
+      border-color 0.18s;
+  }
+  main:focus {
+    outline: none;
+  }
+  .workspace::before {
+    content: '';
+    position: fixed;
+    pointer-events: none;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 25rem;
+    background: radial-gradient(ellipse at 20% 0%, rgb(var(--mint) / 0.22), transparent 68%);
+    animation: morning-light 20s ease-in-out infinite alternate;
+  }
+  @keyframes morning-light {
+    to {
+      opacity: 0.45;
+      transform: translateX(8%);
+    }
+  }
+  .trend-line {
+    animation: line-in 0.55s var(--ease-out);
+  }
+  @keyframes line-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  [role='status']:not(.sr-only),
+  [role='alert'] {
+    animation: enter-page 0.24s var(--ease-out);
+  }
+  [aria-pressed='true'] svg {
+    animation: mark 0.22s var(--ease-out);
+  }
+}
+@keyframes mark {
+  from {
+    transform: scale(0.78);
+  }
+}
+@keyframes enter-page {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+html.paused *,
+html.paused *::before,
+html.paused *::after {
+  animation-play-state: paused !important;
+}
+html[data-motion='off'],
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .campus * {
+    animation: none !important;
+  }
+}
+
+.school-select {
+  background-color: rgb(var(--surface));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23647889' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.dark .school-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23b8cbd8' stroke-width='2'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) {
+  .school-select {
+    appearance: auto;
+    background: none;
+  }
+}
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  .workspace::before {
+    animation: none;
+  }
+}
+@media print {
+  .workspace::before {
+    display: none;
+  }
+  .workspace-column {
+    margin: 0 !important;
+  }
+  .dark .print-area {
+    --ink: 16 41 68;
+    --ink-2: 45 59 72;
+    --ink-3: 65 82 94;
+    --surface: 255 255 255;
+    --surface-2: 245 247 250;
+    --paper: 255 255 255;
+    --forest: 0 97 80;
+    --leaf: 0 96 60;
+    --danger: 169 32 57;
+    color: rgb(var(--ink));
+    color-scheme: light;
+  }
 }

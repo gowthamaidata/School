@@ -13,7 +13,7 @@ import type {
 } from '@/lib/data/types'
 import { formatDate, formatINR } from '@/lib/utils'
 import {
-  Avatar, Badge, Button, Card, CardHeader, Empty, PageHeader, Progress, Skeleton, Stat,
+  Avatar, Badge, Card, CardHeader, Empty, ErrorState, PageHeader, Progress, Skeleton, Stat,
   Table, Td, Th,
 } from '@/components/ui'
 
@@ -22,16 +22,21 @@ const STATUS_TONE = {
 } as const
 
 export default function StudentDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  return <StudentProfile key={id} id={id} />
+}
+
+function StudentProfile({ id }: { id: string }) {
   const { user, can } = useSession()
   const { t, locale } = usePrefs()
-  const params = useParams<{ id: string }>()
-  const id = params.id
 
   const [student, setStudent] = useState<Student | null>(null)
   const [section, setSection] = useState<ClassSection | null>(null)
   const [summary, setSummary] = useState<AttendanceSummary | null>(null)
   const [fees, setFees] = useState<FeeRecord[]>([])
   const [exams, setExams] = useState<Exam[]>([])
+  const [failed, setFailed] = useState(false)
+  const [revision, refresh] = useState(0)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -58,11 +63,14 @@ export default function StudentDetailPage() {
       setExams(ex.filter((e) => e.published))
       setLoading(false)
     }
-    load()
+    load().catch(() => { if (alive) setFailed(true) })
     return () => {
       alive = false
     }
-  }, [id, user, can])
+  }, [id, user, can, revision])
+
+  if (failed) return <Card><ErrorState title={t('common.error')} retryLabel={t('common.retry')}
+    onRetry={() => { setFailed(false); setLoading(true); refresh(n => n + 1) }} /></Card>
 
   if (loading) {
     return (
@@ -85,11 +93,9 @@ export default function StudentDetailPage() {
           }
           icon={<UserRound size={26} />}
           action={
-            <Link href="/students">
-              <Button variant="outline" size="sm">
+            <Link href="/students" className="inline-flex items-center gap-2 rounded-md border border-line p-3 ring-focus">
                 <ArrowLeft size={14} aria-hidden />
                 {t('stu.title')}
-              </Button>
             </Link>
           }
         />
@@ -122,36 +128,33 @@ export default function StudentDetailPage() {
 
       <PageHeader
         eyebrow={`${section?.label ?? ''} · ${student.admission_no}`}
-        title={locale === 'ta' ? student.name_ta : student.name}
-        description={locale === 'ta' ? student.name : student.name_ta}
+        title={locale === 'ta' && student.name_ta || student.name}
+        description={student.name_ta && student.name_ta !== student.name ? (locale === 'ta' ? student.name : student.name_ta) : undefined}
         action={
-          <div className="flex gap-2">
-            <a href={`tel:${student.guardian_phone}`}>
-              <Button variant="outline" size="sm">
-                <Phone size={14} aria-hidden />
-                {locale === 'ta' ? 'அழை' : 'Call'}
-              </Button>
+          student.guardian_phone && <div className="flex flex-wrap gap-2">
+            <a className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface px-4 text-sm font-semibold ring-focus hover:bg-surface-2"
+              href={`tel:${student.guardian_phone}`}>
+              <Phone size={16} aria-hidden />
+              {locale === 'ta' ? 'அழை' : 'Call'}
             </a>
-            <a
+            {/^[0-9]{10}$/.test(student.guardian_phone) && <a
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface px-4 text-sm font-semibold ring-focus hover:bg-surface-2"
               href={`https://wa.me/91${student.guardian_phone}`}
-              target="_blank"
-              rel="noopener noreferrer"
+              target="_blank" rel="noopener noreferrer"
             >
-              <Button variant="outline" size="sm">
-                <MessageSquare size={14} aria-hidden />
-                WhatsApp
-              </Button>
-            </a>
+              <MessageSquare size={16} aria-hidden />
+              WhatsApp
+            </a>}
           </div>
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={can('manage_fees') ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
         <Stat
           label={t('stu.attendanceRate')}
-          value={`${summary?.percentage ?? 0}%`}
+          value={summary?.total ? `${summary.percentage}%` : '—'}
           tone={
-            (summary?.percentage ?? 0) >= 90
+            !summary?.total ? 'neutral' : summary.percentage >= 90
               ? 'leaf'
               : (summary?.percentage ?? 0) >= 75
                 ? 'clay'
@@ -173,16 +176,16 @@ export default function StudentDetailPage() {
           }
         />
         {can('manage_fees') && <Stat
-          label={t('stu.feeStatus')}
-          value={outstanding > 0 ? formatINR(outstanding, { compact: true }) : t('par.noDues')}
-          tone={outstanding > 0 ? 'danger' : 'leaf'}
+          label={locale === 'ta' ? 'கட்டண நிலுவை' : 'Fees outstanding'}
+          value={fees.length ? formatINR(outstanding) : '—'}
+          tone={!fees.length ? 'neutral' : outstanding > 0 ? 'danger' : 'leaf'}
           sub={
-            outstanding > 0
+            !fees.length ? (locale === 'ta' ? 'கட்டணப் பதிவுகள் இல்லை' : 'No fee records') : outstanding > 0
               ? locale === 'ta'
-                ? 'நிலுவைத் தொகை'
-                : 'outstanding across terms'
+                ? 'அனைத்துப் பருவங்களும்'
+                : 'across all terms'
               : locale === 'ta'
-                ? 'அனைத்துப் பருவங்களும் செலுத்தப்பட்டது'
+                ? 'அனைத்துக் கட்டணங்களும் செலுத்தப்பட்டன'
                 : 'all terms cleared'
           }
         />}
@@ -202,27 +205,27 @@ export default function StudentDetailPage() {
             <Avatar name={student.name} size={52} />
             <div className="min-w-0">
               <div className="font-semibold text-ink">
-                {locale === 'ta' ? student.name_ta : student.name}
+                {locale === 'ta' && student.name_ta || student.name}
               </div>
               <div className="text-2xs text-ink-3">
-                {student.gender === 'M'
+                {student.gender && <>{student.gender === 'M'
                   ? locale === 'ta' ? 'ஆண்' : 'Male'
-                  : locale === 'ta' ? 'பெண்' : 'Female'}{' '}
-                · {locale === 'ta' ? 'சேர்ந்த நாள்' : 'Admitted'}{' '}
+                  : student.gender === 'F' ? locale === 'ta' ? 'பெண்' : 'Female'
+                  : locale === 'ta' ? 'மற்றவை' : 'Other'} · </>}{locale === 'ta' ? 'சேர்ந்த நாள்' : 'Admitted'}{' '}
                 {formatDate(student.admitted_on)}
               </div>
             </div>
           </div>
           <dl className="divide-y divide-line">
             {details.map(([k, v]) => (
-              <div key={k} className="flex gap-3 px-4 py-3 text-sm sm:px-5">
-                <dt className="w-32 shrink-0 text-ink-3">{k}</dt>
-                <dd className="min-w-0 flex-1 font-medium text-ink">{v}</dd>
+              <div key={k} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:gap-3 sm:px-5">
+                <dt className="sm:w-32 shrink-0 text-ink-3">{k}</dt>
+                <dd className="min-w-0 flex-1 break-words font-medium text-ink">{v || '—'}</dd>
               </div>
             ))}
             {student.transport_route && (
-              <div className="flex gap-3 px-4 py-3 text-sm sm:px-5">
-                <dt className="w-32 shrink-0 text-ink-3">
+              <div className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:gap-3 sm:px-5">
+                <dt className="sm:w-32 shrink-0 text-ink-3">
                   {locale === 'ta' ? 'போக்குவரத்து' : 'Transport'}
                 </dt>
                 <dd className="font-medium text-ink">{student.transport_route}</dd>
@@ -235,7 +238,24 @@ export default function StudentDetailPage() {
           {/* ── Fees ──────────────────────────────────── */}
           {can('manage_fees') && <Card className="overflow-hidden">
             <CardHeader title={t('fee.title')} />
-            <Table>
+            <Link href={`/fees?q=${encodeURIComponent(student.admission_no)}`}
+              className="block border-b border-line px-4 py-3 text-sm font-medium text-forest-ink underline ring-focus">
+              {locale === 'ta' ? 'கட்டணப் பதிவுகளைத் திற' : 'Open fee records'}
+            </Link>
+            {!fees.length && <p className="p-4 text-sm text-ink-2">{locale === 'ta' ? 'கட்டணப் பதிவுகள் இல்லை' : 'No fee records'}</p>}
+            <ul className="divide-y divide-line sm:hidden">
+              {fees.map(f => <li key={f.id} className="space-y-2 px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong>{t('fee.term')} {f.term}</strong>
+                  <Badge tone={STATUS_TONE[f.status]}>{t(`fee.${f.status}`)}</Badge>
+                </div>
+                <dl className="text-ink-2">
+                  <div className="flex flex-wrap justify-between gap-1"><dt>{t('common.amount')}</dt><dd className="tabular">{formatINR(f.amount_due)}</dd></div>
+                  <div className="flex flex-wrap justify-between gap-1"><dt>{t('fee.paid')}</dt><dd className="tabular">{formatINR(f.amount_paid)}</dd></div>
+                </dl>
+              </li>)}
+            </ul>
+            {fees.length > 0 && <Table className="hidden sm:block" caption={t('fee.title')}>
               <thead>
                 <tr>
                   <Th>{t('fee.term')}</Th>
@@ -262,13 +282,14 @@ export default function StudentDetailPage() {
                   </tr>
                 ))}
               </tbody>
-            </Table>
+            </Table>}
           </Card>}
 
           {/* ── Report cards ──────────────────────────── */}
           <Card>
             <CardHeader title={t('nav.reportCards')} />
             <div className="divide-y divide-line">
+              {!exams.length && <p className="p-4 text-sm text-ink-2">{locale === 'ta' ? 'மதிப்பெண் அறிக்கைகள் இதுவரை வெளியிடப்படவில்லை.' : 'No report cards published yet.'}</p>}
               {exams.map((e) => (
                 <Link
                   key={e.id}

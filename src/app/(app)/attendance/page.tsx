@@ -1,8 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, CheckCheck, Clock3, MessageSquareText, RotateCcw, WifiOff, X } from 'lucide-react'
+import { Check, Clock3, RotateCcw, WifiOff, X } from 'lucide-react'
 
+import { useSchoolData } from '@/components/school-workspace'
+import { useUnsaved } from '../_academic/use-unsaved'
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
 import { leaveList } from '@/lib/data/leave'
@@ -10,13 +12,11 @@ import { repo } from '@/lib/data/repository'
 import type { AttendanceStatus, ClassSection, Student } from '@/lib/data/types'
 import { cn, formatDate, todayISO } from '@/lib/utils'
 import {
-  Badge, Button, Card, ConfirmDialog, Empty, PageHeader, Progress, SearchInput,
+  Badge, Button, Card, Modal, ConfirmDialog, Empty, PageHeader, Progress, SearchInput,
   Select, Skeleton, Toast,
 } from '@/components/ui'
 
 type Marks = Record<string, AttendanceStatus>
-
-
 
 /* The three states, in the order a teacher thinks about them. Present is
    first and largest because it is the answer ~90% of the time. */
@@ -33,7 +33,7 @@ const MARK_STYLE: Record<AttendanceStatus, string> = {
 }
 
 const HOVER_STYLE: Record<AttendanceStatus, string> = {
-  present: 'hover:border-leaf/50 hover:text-leaf',
+  present: 'hover:border-leaf/50 hover:text-leaf-ink',
   late: 'hover:border-clay/50 hover:text-clay',
   absent: 'hover:border-danger/50 hover:text-danger',
 }
@@ -45,16 +45,31 @@ const ROW_TINT: Record<AttendanceStatus, string> = {
 }
 
 export default function AttendancePage() {
-  const { t, locale } = usePrefs()
+  const { locale } = usePrefs()
   const { user } = useSession()
 
-  const [sections, setSections] = useState<ClassSection[]>([])
-  const [sectionId, setSectionId] = useState('')
+  const { sections: all } = useSchoolData()
+  const sections = user?.role === 'teacher' ? all.filter(s => user.section_ids?.includes(s.id)) : all
+  const [selected, setSelected] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('section'))
+  const sectionId = sections.find(s => s.id === selected)?.id ?? sections.find(s => s.id === user?.section_ids?.[0])?.id ?? sections[0]?.id
+  if (!sectionId) return <Empty title={locale === 'ta' ? 'வகுப்பு ஒதுக்கப்படவில்லை' : 'No class assigned'} />
+  return <Register key={sectionId} sections={sections} sectionId={sectionId} onSelect={setSelected} />
+}
+
+function Register({ sections, sectionId, onSelect }: { sections: ClassSection[]; sectionId: string; onSelect: (id: string) => void }) {
+  const { t, locale } = usePrefs()
+  const ta = locale === 'ta'
+  const { user } = useSession()
+  const [original, setOriginal] = useState<Marks>({})
+  const [review, setReview] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [filter, setFilter] = useState<AttendanceStatus | 'all' | 'unmarked'>('all')
+  const [date] = useState(() => todayISO())
   const [students, setStudents] = useState<Student[]>([])
   const [marks, setMarks] = useState<Marks>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [alreadyMarked, setAlreadyMarked] = useState(false)
+  const alreadyMarked = students.length > 0 && students.every(s => !!original[s.id])
   const [toast, setToast] = useState<{ msg: string; tone?: 'forest' | 'danger' } | null>(null)
   const [approvedLeave, setApprovedLeave] = useState<string[]>([])
   const [online, setOnline] = useState(true)
@@ -69,8 +84,6 @@ export default function AttendancePage() {
   const startedAt = useRef<number | null>(null)
   const [finalTime, setFinalTime] = useState<number | null>(null)
 
-  const date = todayISO()
-
   /* ── Online/offline ─────────────────────────────────── */
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine)
@@ -83,44 +96,20 @@ export default function AttendancePage() {
     }
   }, [])
 
-  /* ── Load sections; default to the teacher's own class ─ */
   useEffect(() => {
-    repo.getSections().then((secs) => {
-      secs = user?.role === 'teacher' ? secs.filter(s => user.section_ids?.includes(s.id)) : secs
-      setSections(secs)
-      const mine = user?.section_ids?.[0]
-      setSectionId(mine && secs.some((s) => s.id === mine) ? mine : secs[0]?.id ?? '')
-    })
-  }, [user])
-
-  /* ── Load roster + any existing marks ───────────────── */
-  useEffect(() => {
-    if (!sectionId) return
     let alive = true
-    setLoading(true)
-    setQuery('')
-    startedAt.current = null
-    setTiming(false)
-    setElapsed(0)
-    setFinalTime(null)
-
     Promise.all([
       repo.getStudents({ sectionId }),
       repo.getAttendanceForSection(sectionId, date),
     ]).then(([roster, existing]) => {
       if (!alive) return
       setStudents(roster)
-      if (existing.length > 0) {
-        const m: Marks = {}
-        for (const r of existing) m[r.student_id] = r.status
-        setMarks(m)
-        setAlreadyMarked(true)
-      } else {
-        setMarks({})
-        setAlreadyMarked(false)
-      }
+      const current = new Set(roster.map(s => s.id))
+      const m = Object.fromEntries(existing.filter(r => current.has(r.student_id)).map(r => [r.student_id, r.status]))
+      setMarks(m)
+      setOriginal(m)
       setLoading(false)
-    })
+    }).catch(() => { if (alive) setFailed(true) })
     return () => {
       alive = false
     }
@@ -128,7 +117,6 @@ export default function AttendancePage() {
 
   useEffect(() => {
     let active = true
-    setApprovedLeave([])
     if (user && sectionId) {
       async function loadApproved() {
         const ids: string[] = []
@@ -149,7 +137,7 @@ export default function AttendancePage() {
     if (!timing || finalTime !== null) return
     const id = setInterval(() => {
       if (startedAt.current !== null) setElapsed(Date.now() - startedAt.current)
-    }, 100)
+    }, 500)
     return () => clearInterval(id)
   }, [timing, finalTime])
 
@@ -163,6 +151,7 @@ export default function AttendancePage() {
 
   const setMark = useCallback(
     (studentId: string, status: AttendanceStatus) => {
+      setFinalTime(null)
       beginTiming()
       setMarks((m) => ({ ...m, [studentId]: status }))
     },
@@ -186,12 +175,12 @@ export default function AttendancePage() {
   }, [students, beginTiming])
 
   const resetMarks = useCallback(() => {
-    setMarks({})
+    setMarks(original)
     startedAt.current = null
     setTiming(false)
     setElapsed(0)
     setFinalTime(null)
-  }, [])
+  }, [original])
 
   const counts = useMemo(() => {
     const vals = Object.values(marks)
@@ -205,21 +194,34 @@ export default function AttendancePage() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return students
-    return students.filter(
+    const rows = students.filter(s => filter === 'all' || (filter === 'unmarked' ? !marks[s.id] : marks[s.id] === filter))
+    if (!q) return rows
+    return rows.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.name_ta.includes(query.trim()) ||
         s.admission_no.toLowerCase().includes(q) ||
         String(s.roll_no) === q,
     )
-  }, [students, query])
+  }, [students, query, marks, filter])
 
   const complete = students.length > 0 && counts.done === students.length
   const remaining = students.length - counts.done
 
+  const changed = students.filter(s => marks[s.id] !== original[s.id])
+  const dirty = changed.length > 0
+  const saved = alreadyMarked && !dirty
+  const reviewRows = students.filter(s =>
+    (alreadyMarked ? marks[s.id] !== original[s.id] : marks[s.id] !== 'present') || approvedLeave.includes(s.id))
+  const reviewLabel = ta ? 'சரிபார்க்கவும்' : 'Review attendance'
+  const discard = useUnsaved(dirty, locale)
   async function submit() {
-    if (!complete || !user) return
+    if (!complete || !user || !dirty || saving) return
+    setReview(false)
+    if (date !== todayISO()) {
+      setToast({ msg: ta ? 'நாள் மாறிவிட்டது. பக்கத்தைப் புதுப்பிக்கவும்.' : 'The day changed. Reload for today’s register.', tone: 'danger' })
+      return
+    }
     setSaving(true)
     if (startedAt.current !== null) setFinalTime(Date.now() - startedAt.current)
 
@@ -242,7 +244,10 @@ export default function AttendancePage() {
         markedBy: user.id,
         entries,
       })
-      setAlreadyMarked(true)
+      setOriginal(marks)
+      setTiming(false)
+      startedAt.current = null
+      setFilter('all')
       setToast({
         msg:
           absentees.length > 0
@@ -252,6 +257,7 @@ export default function AttendancePage() {
             : t('att.submitted'),
       })
     } catch (err) {
+      setFinalTime(null)
       console.error('[attendance] save failed', err)
       setToast({ msg: t('common.error'), tone: 'danger' })
     } finally {
@@ -259,6 +265,7 @@ export default function AttendancePage() {
     }
   }
 
+  if (failed) return <Empty title={t('common.error')} action={<Button onClick={() => window.location.reload()}>{t('common.retry')}</Button>} />
   const section = sections.find((s) => s.id === sectionId)
   const seconds = ((finalTime ?? elapsed) / 1000).toFixed(1)
 
@@ -269,8 +276,8 @@ export default function AttendancePage() {
         title={t('att.title')}
         description={
           locale === 'ta'
-            ? 'மாணவரின் பெயருக்கு அருகில் தட்டி வருகையைக் குறிக்கவும். அனைவரையும் குறித்த பின் சமர்ப்பிக்கவும்.'
-            : 'Tap beside a name to mark. Review approved leave and submit once everyone is marked.'
+            ? 'வருகையைக் குறிக்கவும். சேமிக்கும் முன் விடுப்புகளைச் சரிபார்க்கவும்.'
+            : 'Tap a status beside each name. Review leave before saving.'
         }
       />
 
@@ -282,24 +289,25 @@ export default function AttendancePage() {
       <Card className="mb-4 overflow-hidden lg:sticky lg:top-14 lg:z-10 lg:shadow-lift">
         <div className="flex flex-col gap-3 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[13rem] flex-1 sm:max-w-xs">
+            <div className="min-w-0 basis-full sm:flex-1 sm:max-w-xs">
               <label htmlFor="attendance-section" className="label mb-1.5 block">
                 {t('att.selectClass')}
               </label>
               <Select
                 id="attendance-section"
                 value={sectionId}
-                onChange={(e) => setSectionId(e.target.value)}
+                disabled={saving}
+                onChange={(e) => { if (!dirty || window.confirm(discard)) onSelect(e.target.value) }}
               >
                 {sections.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {t('common.class')} {s.label} · {s.strength} {t('common.students')}
+                    {t('common.class')} {s.label} · {s.id === sectionId && !loading ? students.length : s.strength} {t('common.students')}
                   </option>
                 ))}
               </Select>
             </div>
 
-            <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge tone="leaf" dot>
                 {t('att.present')} {counts.present}
               </Badge>
@@ -317,30 +325,17 @@ export default function AttendancePage() {
               )}
               {!online && (
                 <Badge tone="clay" className="ml-auto">
-                  <WifiOff size={11} aria-hidden /> Offline
+                  <WifiOff size={11} aria-hidden /> {ta ? 'இணைய இணைப்பு இல்லை' : 'Offline'}
                 </Badge>
               )}
             </div>
 
-            <div className="flex shrink-0 gap-2">
-              {counts.done > 0 && !complete && (
-                <Button variant="outline" size="sm" onClick={markRestPresent}>
-                  <CheckCheck size={15} aria-hidden />
-                  {t('att.markRestPresent')}
-                </Button>
-              )}
-              {counts.done === 0 ? (
-                <Button variant="outline" size="sm" onClick={() => setConfirmAllOpen(true)} disabled={loading}>
-                  <CheckCheck size={15} aria-hidden />
-                  {t('att.markAllPresent')}
-                </Button>
-              ) : (
-                <Button variant="ghost" size="sm" onClick={resetMarks}>
-                  <RotateCcw size={14} aria-hidden />
-                  {t('att.clearMarks')}
-                </Button>
-              )}
-            </div>
+            {dirty && (
+              <Button variant="ghost" size="sm" disabled={saving} onClick={() => { if (window.confirm(discard)) resetMarks() }}>
+                <RotateCcw size={14} aria-hidden />
+                {alreadyMarked ? ta ? 'மாற்றங்களை ரத்துசெய்' : 'Undo changes' : t('att.clearMarks')}
+              </Button>
+            )}
           </div>
 
           {/* Progress is the honest answer to "how much is left" — a bar
@@ -365,10 +360,10 @@ export default function AttendancePage() {
           </div>
         </div>
 
-        {alreadyMarked && (
-          <div className="flex items-center gap-2 border-t border-line bg-leaf-dim px-4 py-2.5 text-xs font-medium text-leaf-ink">
+        {saved && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-line bg-leaf-dim px-4 py-2.5 text-xs font-medium text-leaf-ink">
             <Check size={14} className="animate-bounce-check" aria-hidden />
-            {t('att.alreadyMarked')}
+            {t('att.alreadyMarked')} · {ta ? 'திருத்த, வருகை நிலையைத் தட்டவும்' : 'Tap a status to correct it'}
             {finalTime !== null && (
               <span className="tabular ml-auto font-mono font-semibold">
                 {t('att.tookSeconds', { n: seconds })}
@@ -382,7 +377,7 @@ export default function AttendancePage() {
           Two columns from `xl` up. The old single full-width row put the
           three controls a long mouse-travel away from the name they belong
           to; keeping each row narrow keeps name and control together. */}
-      <section className="mb-28 lg:mb-24">
+      <section className="mb-36 lg:mb-24">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-semibold text-ink">
@@ -393,17 +388,22 @@ export default function AttendancePage() {
               {students.length} {t('common.students')}
             </p>
           </div>
+          <Select aria-label={t('common.status')} className="w-full sm:w-auto" value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
+            <option value="all">{ta ? 'அனைவரும்' : 'All students'} · {students.length}</option>
+            <option value="unmarked">{ta ? 'பதிவாகாதவர்கள்' : 'Unmarked'} · {remaining}</option>
+            {STATUSES.map(x => <option key={x.value} value={x.value}>{t(x.labelKey)} · {counts[x.value]}</option>)}
+          </Select>
           <SearchInput
             value={query}
             onValueChange={setQuery}
             label={t('att.searchStudent')}
-            placeholder={t('att.searchStudent')}
+            placeholder={ta ? 'பெயர் அல்லது எண்' : 'Name or roll number'}
             className="w-full sm:w-72"
           />
         </div>
 
         {loading ? (
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {Array.from({ length: 10 }).map((_, i) => (
               <Skeleton key={i} className="h-[58px]" />
             ))}
@@ -414,30 +414,30 @@ export default function AttendancePage() {
               title={t('common.noResults')}
               hint={locale === 'ta' ? 'வேறு பெயரை முயற்சிக்கவும்.' : 'Try another name or roll number.'}
               action={
-                <Button variant="outline" size="sm" onClick={() => setQuery('')}>
+                <Button variant="outline" size="sm" onClick={() => {setQuery(''); setFilter('all')}}>
                   {t('common.clearFilters')}
                 </Button>
               }
             />
           </Card>
         ) : (
-          <ul className="grid gap-2 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {visible.map((s) => {
               const mark = marks[s.id]
               return (
                 <li
                   key={s.id}
                   className={cn(
-                    'flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2.5 transition-colors duration-200',
+                    'flex min-w-0 items-center gap-1 sm:gap-3 rounded-md border border-line bg-surface px-1.5 sm:px-3 py-2.5 transition-colors duration-200',
                     mark && ROW_TINT[mark],
                   )}
                 >
-                  <span className="tabular w-6 shrink-0 text-center font-mono text-xs text-ink-3">
+                  <span className="tabular w-5 shrink-0 text-center font-mono text-xs text-ink-3">
                     {s.roll_no}
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-ink">
+                    <div className="break-words text-sm font-medium text-ink">
                       {locale === 'ta' ? s.name_ta : s.name}
                     </div>
                     <div className="truncate font-mono text-2xs text-ink-3">{s.admission_no}</div>
@@ -448,21 +448,21 @@ export default function AttendancePage() {
                       single choice rather than three separate buttons. */}
                   <div
                     className="flex shrink-0 gap-1 rounded-pill bg-surface-2 p-1"
-                    role="radiogroup"
-                    aria-label={`${t('common.status')} — ${s.name}`}
+                    role="group"
+                    aria-label={`${t('common.status')} — ${ta ? s.name_ta : s.name}`}
                   >
                     {STATUSES.map(({ value, icon: Icon, labelKey }) => {
                       const active = mark === value
                       return (
                         <button
                           key={value}
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setMark(s.id, value)}
-                          aria-label={`${t(labelKey)} — ${s.name}`}
+                          disabled={saving}
+                          aria-pressed={active}
+                          onClick={() => { if (!active) setMark(s.id, value) }}
+                          aria-label={`${t(labelKey)} — ${ta ? s.name_ta : s.name}`}
                           title={t(labelKey)}
                           className={cn(
-                            'flex h-9 w-9 items-center justify-center rounded-pill border transition-all duration-150 ease-soft ring-focus-tight active:scale-90',
+                            'flex h-11 w-11 items-center justify-center rounded-pill border transition-all duration-150 ease-soft ring-focus-tight active:scale-90',
                             active
                               ? MARK_STYLE[value]
                               : cn('border-transparent bg-surface text-ink-3', HOVER_STYLE[value]),
@@ -483,29 +483,37 @@ export default function AttendancePage() {
       {/* ══ Submit bar ══
           Sits above the mobile tab bar and clears it; the roster carries
           matching bottom margin so the last student is never hidden. */}
-      <div className="no-print fixed inset-x-0 bottom-[var(--tabbar)] z-20 border-t border-line bg-surface/95 px-4 py-3 pb-safe shadow-lift backdrop-blur-md lg:bottom-0 lg:left-64 lg:px-8">
-        <div className="mx-auto flex max-w-[86rem] items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-ink">
-              {complete ? t('att.readyToSubmit') : `${remaining} ${t('att.remaining')}`}
-            </div>
-            {/* The reassurance line is the first thing to go when the bar
-                gets tight — the action must never wrap. */}
-            <div className="hidden items-center gap-1.5 text-2xs text-ink-3 sm:flex">
-              <MessageSquareText size={11} aria-hidden />
-              {t('att.parentsNotified')}
-            </div>
+      {!saved && students.length > 0 && (
+        <div className="no-print fixed inset-x-0 bottom-[var(--tabbar)] z-20 border-t border-line bg-surface px-4 py-3 shadow-lift lg:bottom-0 lg:left-[var(--rail-width,16rem)] lg:px-8">
+          <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink" role="status">
+              {complete ? alreadyMarked ? (ta ? 'திருத்தங்கள்' : 'Corrections') + ' · ' + changed.length : t('att.readyToSubmit') : remaining + ' ' + t('att.remaining')}
+            </span>
+            {complete ? <Button onClick={() => setReview(true)} loading={saving}>{reviewLabel}</Button>
+              : <Button variant="outline" onClick={counts.done ? markRestPresent : () => setConfirmAllOpen(true)}>{t(counts.done ? 'att.markRestPresent' : 'att.markAllPresent')}</Button>}
           </div>
-          {!complete && students.length > 0 && (
-            <Button variant="outline" size="md" onClick={markRestPresent} className="hidden sm:inline-flex">
-              {t('att.markRestPresent')}
-            </Button>
-          )}
-          <Button onClick={submit} disabled={!complete} loading={saving} size="md">
-            {saving ? t('common.saving') : t('att.submitAttendance')}
-          </Button>
         </div>
-      </div>
+      )}
+
+      <Modal open={review} onClose={() => setReview(false)}
+        title={reviewLabel}
+        description={t('common.class') + ' ' + section?.label + ' · ' + formatDate(date, 'long')}
+        footer={<>
+          <Button variant="ghost" onClick={() => setReview(false)}>{t('common.cancel')}</Button>
+          <Button onClick={submit} loading={saving}>{alreadyMarked ? ta ? 'திருத்தங்களைச் சேமி' : 'Save corrections' : t('att.submitAttendance')}</Button>
+        </>}>
+        <div className="flex flex-wrap gap-2">
+          {STATUSES.map(x => <Badge key={x.value}>{t(x.labelKey)} · {counts[x.value]}</Badge>)}
+        </div>
+        <ul className="mt-3 divide-y divide-line text-sm">
+          {review && complete && reviewRows.map(s => (
+            <li key={s.id} className="flex justify-between gap-2 py-2">
+              <span>{ta ? s.name_ta : s.name} {approvedLeave.includes(s.id) && <small>· {ta ? 'விடுப்பு அனுமதி' : 'Approved leave'}</small>}</span>
+              <strong>{t(`att.${marks[s.id]}`)}</strong>
+            </li>
+          ))}
+        </ul>
+      </Modal>
 
       <ConfirmDialog
         open={confirmAllOpen}
@@ -517,8 +525,8 @@ export default function AttendancePage() {
         title={t('common.areYouSure')}
         description={
           locale === 'ta'
-            ? 'இது அனைவரையும் வருகை என குறிக்கும். முந்தைய குறிகள் மாற்றப்படலாம்.'
-            : 'This will mark every student present and may overwrite existing marks.'
+            ? 'அனைவருக்கும் வருகையைக் குறிக்கவா? சமர்ப்பிக்கும் முன் விடுப்புகளைச் சரிபார்க்கவும்.'
+            : 'Mark every student present? Review approved leave and exceptions before you submit.'
         }
         confirmLabel={t('common.confirm')}
         cancelLabel={t('common.cancel')}

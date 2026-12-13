@@ -1,32 +1,26 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { GraduationCap, Phone } from 'lucide-react'
 
 import { usePrefs } from '@/lib/i18n/provider'
-import { repo } from '@/lib/data/repository'
-import type { ClassSection, Staff } from '@/lib/data/types'
+import { useSchoolData } from '@/components/school-workspace'
 import { formatDate } from '@/lib/utils'
 import {
-  Avatar, Badge, Button, Card, Empty, PageHeader, SearchInput, Select, Skeleton,
+  Avatar, Badge, Button, Card, Empty, PageHeader, SearchInput, Select,
 } from '@/components/ui'
 
 export default function StaffPage() {
   const { t, locale } = usePrefs()
 
-  const [staff, setStaff] = useState<Staff[]>([])
-  const [sections, setSections] = useState<ClassSection[]>([])
-  const [loading, setLoading] = useState(true)
+  const { staff, sections, subjects } = useSchoolData()
+  const tamilSubjects = useMemo(
+    () => new Map(subjects.map(subject => [subject.name, subject.name_ta])),
+    [subjects],
+  )
   const [query, setQuery] = useState('')
   const [role, setRole] = useState('')
-
-  useEffect(() => {
-    Promise.all([repo.getStaff(), repo.getSections()]).then(([s, sec]) => {
-      setStaff(s)
-      setSections(sec)
-      setLoading(false)
-    })
-  }, [])
+  const [sort, setSort] = useState('name')
 
   const sectionLabel = useMemo(
     () => Object.fromEntries(sections.map((s) => [s.id, s.label])),
@@ -41,11 +35,14 @@ export default function StaffPage() {
       return (
         s.name.toLowerCase().includes(q) ||
         s.designation.toLowerCase().includes(q) ||
-        s.subjects.some((sub) => sub.toLowerCase().includes(q)) ||
+        s.designation_ta.includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        s.class_teacher_of.some(id => sectionLabel[id]?.toLowerCase().includes(q)) ||
+        s.subjects.some(sub => sub.toLowerCase().includes(q) || tamilSubjects.get(sub)?.includes(q)) ||
         s.phone.includes(q)
       )
-    })
-  }, [staff, query, role])
+    }).sort((a,b) => sort === 'joined' ? b.joined_on.localeCompare(a.joined_on) : a.name.localeCompare(b.name, locale))
+  }, [staff, query, role, sectionLabel, sort, locale, tamilSubjects])
 
   const counts = useMemo(
     () => ({
@@ -69,13 +66,13 @@ export default function StaffPage() {
       />
 
       <Card className="mb-4">
-        <div className="grid gap-2.5 p-3.5 sm:grid-cols-[1fr_200px]">
+        <div className="grid gap-2.5 p-3.5 md:grid-cols-[minmax(0,1fr)_180px_180px]">
           <SearchInput
             value={query}
             onValueChange={setQuery}
             label={t('common.search')}
             placeholder={
-              locale === 'ta' ? 'பெயர், பாடம் அல்லது பதவி' : 'Name, subject or designation'
+              locale === 'ta' ? 'பெயர் அல்லது பாடம்' : 'Name, subject or class'
             }
           />
           <Select value={role} onChange={(e) => setRole(e.target.value)} aria-label={t('common.filter')}>
@@ -85,16 +82,18 @@ export default function StaffPage() {
             <option value="principal">{t('role.principal')}</option>
             <option value="correspondent">{t('role.correspondent')}</option>
           </Select>
+          <Select value={sort} onChange={e => setSort(e.target.value)} aria-label={locale === 'ta' ? 'வரிசைப்படுத்து' : 'Sort staff'}>
+            <option value="name">{locale === 'ta' ? 'பெயர் வரிசை' : 'Name A–Z'}</option>
+            <option value="joined">{locale === 'ta' ? 'புதிதாகச் சேர்ந்தோர்' : 'Recently joined'}</option>
+          </Select>
         </div>
+        {(query || role) && <div className="flex items-center justify-between px-4 pb-3">
+          <span role="status" className="text-sm text-ink-2">{filtered.length} {t('common.records')}</span>
+          <Button size="sm" variant="ghost" onClick={() => { setQuery(''); setRole('') }}>{t('common.clearFilters')}</Button>
+        </div>}
       </Card>
 
-      {loading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-[148px]" />
-          ))}
-        </div>
-      ) : filtered.length === 0 ? (
+      {filtered.length === 0 ? (
         <Card>
           <Empty
             title={t('common.noResults')}
@@ -104,20 +103,6 @@ export default function StaffPage() {
                 : 'Try another name, subject or designation.'
             }
             icon={<GraduationCap size={26} />}
-            action={
-              query || role ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setQuery('')
-                    setRole('')
-                  }}
-                >
-                  {t('common.clearFilters')}
-                </Button>
-              ) : undefined
-            }
           />
         </Card>
       ) : (
@@ -131,19 +116,19 @@ export default function StaffPage() {
                 <div className="flex items-start gap-3">
                   <Avatar name={s.name} size={44} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-display text-[15px] font-semibold text-ink">
+                    <div className="break-words font-display text-[15px] font-semibold text-ink">
                       {s.name}
                     </div>
-                    <div className="truncate text-xs text-ink-2">
-                      {locale === 'ta' ? s.designation_ta : s.designation}
+                    <div className="break-words text-xs text-ink-2">
+                      {locale === 'ta' ? s.designation_ta || t(`role.${s.role}`) : s.designation || t(`role.${s.role}`)}
                     </div>
-                    <div className="mt-0.5 text-2xs text-ink-3">
+                    {s.joined_on && <div className="mt-0.5 text-xs text-ink-3">
                       {locale === 'ta' ? 'சேர்ந்த நாள்' : 'Joined'} {formatDate(s.joined_on)}
-                    </div>
+                    </div>}
                   </div>
-                  {s.class_teacher_of.length > 0 && (
+                  {s.class_teacher_of.some(id => sectionLabel[id]) && (
                     <Badge tone="forest" className="shrink-0">
-                      {s.class_teacher_of.map((id) => sectionLabel[id] ?? id).join(', ')}
+                      {s.class_teacher_of.map(id => sectionLabel[id]).filter(Boolean).join(', ')}
                     </Badge>
                   )}
                 </div>
@@ -151,20 +136,23 @@ export default function StaffPage() {
                 {s.subjects.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {s.subjects.map((sub) => (
-                      <Badge key={sub} tone="neutral">
-                        {sub}
+                      <Badge key={locale === 'ta' ? tamilSubjects.get(sub) || sub : sub} tone="neutral">
+                        {locale === 'ta' ? tamilSubjects.get(sub) || sub : sub}
                       </Badge>
                     ))}
                   </div>
                 )}
 
-                <a
+                <div className="mt-auto grid gap-1">
+                  {s.email && <a className="break-all py-2 text-sm text-forest-ink underline ring-focus" href={`mailto:${s.email}`}>{s.email}</a>}
+                  {s.phone && <a
                   href={`tel:${s.phone}`}
-                  className="mt-auto inline-flex items-center gap-2 rounded-md bg-surface-2/70 px-3 py-2 font-mono text-xs text-forest ring-focus transition-colors hover:bg-surface-3"
+                  className="min-h-11 inline-flex items-center gap-2 rounded-md bg-surface-2/70 px-3 py-2 font-mono text-xs text-forest ring-focus transition-colors hover:bg-surface-3"
                 >
                   <Phone size={13} aria-hidden />
                   {s.phone}
-                </a>
+                </a>}
+                </div>
               </Card>
             </li>
           ))}

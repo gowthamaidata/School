@@ -19,7 +19,7 @@ type Report = NonNullable<Awaited<ReturnType<typeof repo.getReportCard>>>
 function ReportCardInner() {
   const { user } = useSession()
   const family = user?.role === 'student' || user?.role === 'parent'
-  const { school } = useSchoolData()
+  const { school, sections } = useSchoolData()
   const { t, locale } = usePrefs()
   const params = useParams<{ id: string }>()
   const search = useSearchParams()
@@ -30,20 +30,22 @@ function ReportCardInner() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    repo.getExams().then((e) => {
-      const published = e.filter((x) => x.published)
+    let active = true
+    Promise.all([repo.getExams(), repo.getStudent(params.id)]).then(([e, student]) => {
+      if (!active) return
+      const standard = sections.find(s => s.id === student?.section_id)?.standard
+      const published = e.filter(x => x.published && standard !== undefined && x.standards.includes(standard))
+        .sort((a,b) => b.end_date.localeCompare(a.end_date))
       setExams(published)
       setExamId(published.find(x => x.id === search.get('exam'))?.id ?? published[0]?.id ?? '')
       if (!published.length) setLoading(false)
-    })
-    // Runs once on mount only — this loads the exam list, it must not
-    // re-run every time the user picks a different exam in the dropdown.
-  }, [search])
+    }).catch(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [search, params.id, sections])
 
   useEffect(() => {
     if (!examId) return
     let alive = true
-    setLoading(true)
     repo.getReportCard(params.id, examId).then((r) => {
       if (alive) {
         setReport(r)
@@ -80,7 +82,7 @@ function ReportCardInner() {
           className="mb-4 inline-flex items-center gap-1.5 rounded-pill py-1 text-xs font-semibold text-ink-3 ring-focus transition-colors hover:text-forest"
         >
           <ArrowLeft size={14} aria-hidden />
-          {student.name}
+          {locale === 'ta' ? student.name_ta : student.name}
         </Link>
 
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -88,10 +90,10 @@ function ReportCardInner() {
             <div className="label mb-1">{t('rc.progressReport')}</div>
             <h1 className="font-display text-[28px] font-semibold tracking-[-0.02em] text-ink">{t('rc.title')}</h1>
           </div>
-          <div className="flex items-end gap-2">
-            <div className="w-60 sm:w-64">
+          <div className="flex max-w-full flex-wrap items-end gap-2">
+            <div className="w-full sm:w-64">
               <label htmlFor="report-exam" className="label mb-1.5 block">{t('exam.examination')}</label>
-              <Select id="report-exam" value={examId} onChange={(e) => setExamId(e.target.value)}>
+              <Select id="report-exam" value={examId} onChange={(e) => {setLoading(true); setExamId(e.target.value)}}>
                 {exams.map((e) => (
                   <option key={e.id} value={e.id}>
                     {locale === 'ta' ? e.name_ta : e.name}
@@ -112,7 +114,7 @@ function ReportCardInner() {
         {/* Letterhead */}
         <header className="border-b-2 border-forest pb-4 text-center">
           <div className="flex items-center justify-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-forest font-display text-base font-bold text-white">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-forest font-display text-base font-bold text-white">
               {school.logo_text}
             </span>
             <div>
@@ -191,8 +193,8 @@ function ReportCardInner() {
                       r.obtained === null
                         ? 'text-ink-3'
                         : r.passed
-                          ? 'text-leaf'
-                          : 'text-danger'
+                          ? 'text-leaf-ink'
+                          : 'text-danger-ink'
                     }`}
                   >
                     {r.obtained === null ? '—' : r.passed ? t('rc.pass') : t('rc.fail')}
@@ -205,14 +207,14 @@ function ReportCardInner() {
                   {maxTotal}
                 </td>
                 <td className="tabular border border-line px-3 py-2 text-center text-ink">
-                  {total}
+                  {report.complete ? total : '—'}
                 </td>
                 <td className="border border-line px-3 py-2 text-center font-mono text-xs text-ink">
                   {grade}
                 </td>
                 <td
                   className={`border border-line px-3 py-2 text-center text-xs ${
-                    report.passed ? 'text-leaf' : 'text-danger'
+                    report.passed ? 'text-leaf-ink' : 'text-danger-ink'
                   }`}
                 >
                   {!report.complete ? pending : report.passed ? t('rc.pass') : t('rc.fail')}
@@ -226,7 +228,7 @@ function ReportCardInner() {
         <section className="grid grid-cols-2 gap-2 border-y border-line py-3 sm:grid-cols-4">
           {[
             { label: t('rc.percentage'), value: report.complete ? `${percentage}%` : '—' },
-            ...(!family && report.complete ? [{ label: t('exam.rank'), value: `${ordinal(rank)} / ${classSize}` }] : []),
+            ...(!family && report.complete ? [{ label: t('exam.rank'), value: `${locale === 'ta' ? rank : ordinal(rank)} / ${classSize}` }] : []),
             { label: t('exam.grade'), value: grade },
             {
               label: t('rc.daysPresent'),
@@ -244,15 +246,15 @@ function ReportCardInner() {
         <section className="grid gap-4 py-4 sm:grid-cols-2">
           <div>
             <div className="label mb-1.5">{t('stu.attendanceRate')}</div>
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-2">
               <span className="tabular font-display text-2xl font-semibold text-ink">
-                {attendancePct}%
+                {report.attendance?.total ? `${attendancePct}%` : '—'}
               </span>
-              <Badge tone={attendancePct >= 75 ? 'leaf' : 'danger'} dot>
+              {!!report.attendance?.total && <Badge tone={attendancePct >= 75 ? 'leaf' : 'danger'} dot>
                 {attendancePct >= 75
                   ? locale === 'ta' ? 'போதுமானது' : 'Eligible'
                   : locale === 'ta' ? '75%க்குக் கீழ்' : 'Below 75%'}
-              </Badge>
+              </Badge>}
             </div>
             <p className="mt-1 text-xs text-ink-3">
               {t('rc.workingDays')}: {report.attendance?.total ?? 0} ·{' '}
@@ -268,7 +270,7 @@ function ReportCardInner() {
         </section>
 
         {/* Signatures */}
-        <footer className="grid grid-cols-3 gap-4 pt-10 text-center">
+        <footer className="grid grid-cols-3 gap-2 break-words pt-10 text-center">
           {[
             [t('rc.classTeacher'), report.classTeacher],
             [t('rc.principalSign'), ''],
@@ -287,9 +289,10 @@ function ReportCardInner() {
 }
 
 export default function ReportCardPage() {
+  const { id } = useParams<{id:string}>()
   return (
     <Suspense fallback={<Skeleton className="h-[600px]" />}>
-      <ReportCardInner />
+      <ReportCardInner key={id} />
     </Suspense>
   )
 }

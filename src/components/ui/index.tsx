@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { usePrefs } from '@/lib/i18n/provider'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 
@@ -39,12 +40,12 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'relative inline-flex select-none items-center justify-center gap-2 rounded-pill font-semibold',
+        'relative inline-flex select-none items-center justify-center gap-2 rounded-md font-semibold',
         'ring-focus transition-all duration-200 ease-soft active:scale-[0.97]',
         'disabled:pointer-events-none disabled:opacity-45',
-        size === 'sm' && 'h-8 px-3.5 text-[13px]',
-        size === 'md' && 'h-10 px-5 text-sm',
-        size === 'lg' && 'h-12 px-7 text-[15px]',
+        size === 'sm' && 'min-h-9 py-1 px-3.5 text-[13px]',
+        size === 'md' && 'min-h-11 py-2 px-5 text-sm',
+        size === 'lg' && 'min-h-12 py-2 px-7 text-[15px]',
         variant === 'primary' && 'bg-forest text-white shadow-card hover:bg-forest-2 hover:shadow-lift',
         variant === 'secondary' && 'bg-surface-2 text-ink hover:bg-surface-3',
         variant === 'outline' && 'border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2',
@@ -142,7 +143,7 @@ export function CardHeader({
           {hint && <p className="mt-0.5 text-xs leading-snug text-ink-3">{hint}</p>}
         </div>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="max-w-full">{action}</div>}
     </div>
   )
 }
@@ -347,7 +348,7 @@ export const Select = React.forwardRef<
       className={cn(
         fieldBase,
         'h-10 cursor-pointer appearance-none px-3.5 pr-9',
-        "bg-[url(\"data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23797190' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E\")] bg-[length:16px] bg-[right_0.7rem_center] bg-no-repeat",
+        'school-select',
         className,
       )}
       {...props}
@@ -362,7 +363,7 @@ export function SearchInput({
   value,
   onValueChange,
   placeholder,
-  label = 'Search',
+  label,
   className,
   ...props
 }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> & {
@@ -370,6 +371,7 @@ export function SearchInput({
   onValueChange: (v: string) => void
   label?: string
 }) {
+  const { t, locale } = usePrefs()
   return (
     <div className={cn('relative', className)}>
       <svg
@@ -389,7 +391,7 @@ export function SearchInput({
       <input
         type="search"
         value={value}
-        aria-label={label}
+        aria-label={label ?? t('common.search')}
         placeholder={placeholder}
         onChange={(e) => onValueChange(e.target.value)}
         className={cn(fieldBase, 'h-10 pl-10 pr-9 [&::-webkit-search-cancel-button]:hidden')}
@@ -399,7 +401,7 @@ export function SearchInput({
         <button
           type="button"
           onClick={() => onValueChange('')}
-          aria-label="Clear search"
+          aria-label={locale==='ta'?'தேடலை நீக்கு':'Clear search'}
           className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-pill text-ink-3 ring-focus-tight hover:bg-surface-2 hover:text-ink"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -492,7 +494,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-pill font-semibold ring-focus-tight transition-all duration-200 ease-soft',
-              size === 'sm' ? 'h-7 px-3' : 'h-8 px-3.5',
+              size === 'sm' ? 'h-7 px-3' : 'min-h-9 py-1 px-3.5',
               active
                 ? 'bg-surface text-ink shadow-card'
                 : 'text-ink-3 hover:text-ink',
@@ -759,14 +761,14 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {eyebrow && <div className="label mb-1.5">{eyebrow}</div>}
-        <h1 className="font-display text-[23px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[27px]">
+        <h1 className="font-display text-[26px] font-bold leading-tight tracking-[-0.035em] text-ink sm:text-[32px]">
           {title}
         </h1>
         {description && (
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-2">{description}</p>
         )}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="max-w-full">{action}</div>}
     </div>
   )
 }
@@ -781,6 +783,7 @@ export function Toast({
   tone?: Tone
   onDismiss?: () => void
 }) {
+  const { t } = usePrefs()
   React.useEffect(() => {
     if (!onDismiss) return
     const id = setTimeout(onDismiss, 4200)
@@ -818,7 +821,7 @@ export function Toast({
       {onDismiss && (
         <button
           onClick={onDismiss}
-          aria-label="Dismiss"
+          aria-label={t('common.close')}
           className="shrink-0 rounded-pill p-1.5 opacity-70 ring-focus-tight transition-opacity hover:opacity-100"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -851,6 +854,7 @@ export function Modal({
   footer?: React.ReactNode
   wide?: boolean
 }) {
+  const { t } = usePrefs()
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const lastFocusedRef = React.useRef<HTMLElement | null>(null)
   const titleId = React.useId()
@@ -937,7 +941,7 @@ export function Modal({
             </h2>
             {description && <p className="mt-0.5 text-xs text-ink-3">{description}</p>}
           </div>
-          <IconButton label="Close" size="sm" onClick={onClose} className="-mr-1.5">
+          <IconButton label={t('common.close')} size="sm" onClick={onClose} className="-mr-1.5">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
@@ -1017,57 +1021,6 @@ export function ConfirmDialog({
   )
 }
 
-/* ── Animated number ────────────────────────────────────
-   Counts from the previous value, not from zero, so a refresh reads
-   as a change rather than a reload. Honours reduced-motion. */
-export function CountUp({
-  value,
-  durationMs = 900,
-  decimals = 0,
-  className,
-}: {
-  value: number
-  durationMs?: number
-  decimals?: number
-  className?: string
-}) {
-  const [display, setDisplay] = React.useState(value)
-  const fromRef = React.useRef(0)
-
-  React.useEffect(() => {
-    const reduce =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const from = fromRef.current
-    if (reduce || from === value) {
-      setDisplay(value)
-      fromRef.current = value
-      return
-    }
-    const start = performance.now()
-    let raf = 0
-    function tick(now: number) {
-      const p = Math.min(1, (now - start) / durationMs)
-      const eased = 1 - Math.pow(1 - p, 3)
-      setDisplay(from + (value - from) * eased)
-      if (p < 1) raf = requestAnimationFrame(tick)
-      else fromRef.current = value
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [value, durationMs])
-
-  return (
-    <span className={cn('tabular', className)}>
-      {display.toLocaleString('en-IN', {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      })}
-    </span>
-  )
-}
-
-/* ── Circular progress ring ─────────────────────────────── */
 export function ProgressRing({
   value,
   size = 56,

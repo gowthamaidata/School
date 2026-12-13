@@ -1,5 +1,6 @@
 'use client'
 
+import { usePrefs } from '@/lib/i18n/provider'
 import { useEffect } from 'react'
 
 /**
@@ -14,6 +15,7 @@ export default function GlobalError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  const ta = usePrefs().locale === 'ta'
   useEffect(() => {
     console.error('[app] unhandled render error', error)
   }, [error])
@@ -30,20 +32,19 @@ export default function GlobalError({
             <path d="M12 7.5v5.5M12 16.5v.01" strokeLinecap="round" />
           </svg>
         </div>
-        <h1 className="font-display text-xl font-semibold text-ink">Something went wrong</h1>
+        <h1 className="font-display text-xl font-semibold text-ink">{ta ? 'பிழை ஏற்பட்டது' : 'Something went wrong'}</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-2">
-          This screen could not be displayed. Nothing you entered has been sent anywhere — try
-          again, and if it keeps happening, reload the app.
+          {ta ? 'இந்தப் பக்கத்தைத் திறக்க முடியவில்லை. மீண்டும் முயலுங்கள். பணம் செலுத்தியிருந்தால், மீண்டும் செலுத்தும் முன் ரசீதைச் சரிபார்க்கவும்.' : 'Try loading this page again. If you were recording a payment, check the receipt history before retrying.'}
         </p>
         {error.digest && (
-          <p className="mt-3 font-mono text-2xs text-ink-3">Reference: {error.digest}</p>
+          <p className="mt-3 font-mono text-2xs text-ink-3">{ta ? 'குறிப்பு' : 'Reference'} · {error.digest}</p>
         )}
         <div className="mt-6 flex justify-center gap-2">
           <button
             onClick={reset}
             className="inline-flex h-10 items-center rounded-pill bg-forest px-5 text-sm font-semibold text-white shadow-card ring-focus transition-all hover:bg-forest-2"
           >
-            Try again
+            {ta ? 'மீண்டும் முயல்க' : 'Try again'}
           </button>
           {/* A plain anchor on purpose: this boundary catches a crashed
               render, and a full document load is the reliable way out of a
@@ -54,7 +55,7 @@ export default function GlobalError({
             href="/"
             className="inline-flex h-10 items-center rounded-pill border border-line bg-surface px-5 text-sm font-semibold text-ink ring-focus transition-colors hover:bg-surface-2"
           >
-            Back to sign in
+            {ta ? 'முகப்பு' : 'Home'}
           </a>
         </div>
       </div>

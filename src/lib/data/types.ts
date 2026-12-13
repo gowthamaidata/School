@@ -231,7 +231,8 @@ export interface SessionUser {
   name: string
   role: Role
   designation: string
-  /** Set when role === 'parent' — the child they can see. */
+  /** Current pupil and active children available to the signed-in guardian. */
+  student_ids?: string[]
   student_id?: string
   /** Sections a teacher is allowed to mark attendance for. */
   section_ids?: string[]

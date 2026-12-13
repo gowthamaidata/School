@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from '@/lib/auth/session'
 import { usePrefs } from '@/lib/i18n/provider'
@@ -14,7 +14,7 @@ interface ReferenceData {
   subjects: Subject[]
   staff: Staff[]
 }
-const ReferenceContext = createContext<ReferenceData | null>(null)
+const ReferenceContext = createContext<(ReferenceData & { refreshSections: () => Promise<void> }) | null>(null)
 
 export function useSchoolData() {
   const data = useContext(ReferenceContext)
@@ -44,7 +44,6 @@ function AuthenticatedWorkspace({ user, children }: { user: SessionUser; childre
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    setFailed(false)
     Promise.all([repo.getSchool(), repo.getSections(), repo.getSubjects(),
       user.role === 'parent' || user.role === 'student' ? Promise.resolve([]) : repo.getStaff(),
     ]).then(([school, sections, subjects, staff]) => {
@@ -52,6 +51,19 @@ function AuthenticatedWorkspace({ user, children }: { user: SessionUser; childre
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [user.id, user.role, attempt])
-  if (!data) return <WorkspaceStatus retry={failed ? () => setAttempt(n => n + 1) : undefined} />
-  return <ReferenceContext.Provider value={data}><AppShell>{children}</AppShell></ReferenceContext.Provider>
+  // Keep roster totals fresh after a successful admission without remounting
+  // the directory or losing its search state.
+  const request = useRef(0)
+  const refreshSections = useCallback(async () => {
+    const id = ++request.current
+    try {
+      const sections = await repo.getSections()
+      if (request.current === id) setData(previous => previous && { ...previous, sections })
+    } catch {
+      // A failed refresh must never turn an already saved admission into a retry.
+      console.warn('Could not refresh class sizes')
+    }
+  }, [])
+  if (!data) return <WorkspaceStatus retry={failed ? () => { setFailed(false); setAttempt(n => n + 1) } : undefined} />
+  return <ReferenceContext.Provider value={{ ...data, refreshSections }}><AppShell>{children}</AppShell></ReferenceContext.Provider>
 }

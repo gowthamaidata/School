@@ -14,15 +14,21 @@ import type {
 } from '@/lib/data/types'
 import { formatDate, formatINR, gradeFor, todayISO } from '@/lib/utils'
 import {
-  Avatar, Badge, Button, Card, CardHeader, Empty, Modal, Progress, Skeleton, Stat,
+  Avatar, Badge, Button, Card, CardHeader, Empty, Modal, Progress, Skeleton, Stat, Select,
 } from '@/components/ui'
 
 type Report = NonNullable<Awaited<ReturnType<typeof repo.getReportCard>>>
 
 export default function ParentPage() {
-  const { school } = useSchoolData()
-  const { t, locale } = usePrefs()
   const { user } = useSession()
+  return <FamilyRecord key={user?.student_id} />
+}
+
+function FamilyRecord() {
+  const { school, sections } = useSchoolData()
+  const { t, locale } = usePrefs()
+  const { user, selectStudent } = useSession()
+  const [children, setChildren] = useState<Student[]>([])
 
   const [student, setStudent] = useState<Student | null>(null)
   const [section, setSection] = useState<ClassSection | null>(null)
@@ -41,24 +47,30 @@ export default function ParentPage() {
     if (!user?.student_id) return
     let alive = true
 
+    if (!learner && (user.student_ids?.length ?? 0) > 1) {
+      Promise.all(user.student_ids!.map(id => repo.getStudent(id))).then(rows => {
+        if (alive) setChildren(rows.filter((s): s is Student => !!s))
+      }).catch(() => { if (alive) setFailed(true) })
+    }
+
     async function load(studentId: string) {
       const s = await repo.getStudent(studentId)
       if (!s) throw new Error('Missing student')
       if (!alive) return
-      const [secs, sum, f, exams, ann, hw] = await Promise.all([
-        repo.getSections(),
+      const [sum, f, exams, ann, hw] = await Promise.all([
+
         repo.getAttendanceSummary(s.id),
         learner ? Promise.resolve([]) : repo.getFeeRecordsForStudent(s.id),
         repo.getExams(),
         repo.getAnnouncementsForStudent(s),
         repo.getHomeworkForStudent(s.id, 12),
       ])
-      const latest = exams.filter((e) => e.published && e.standards.includes(secs.find(sec => sec.id === s.section_id)?.standard ?? 0)).at(-1) ?? null
+      const latest = exams.filter((e) => e.published && e.standards.includes(sections.find(sec => sec.id === s.section_id)?.standard ?? 0)).sort((a,b) => b.end_date.localeCompare(a.end_date))[0] ?? null
       const rc = latest ? await repo.getReportCard(s.id, latest.id) : null
       if (!alive) return
 
       setStudent(s)
-      setSection(secs.find((x) => x.id === s.section_id) ?? null)
+      setSection(sections.find((x) => x.id === s.section_id) ?? null)
       setSummary(sum)
       setFees(f)
       setExam(latest)
@@ -72,7 +84,7 @@ export default function ParentPage() {
     return () => {
       alive = false
     }
-  }, [user, learner])
+  }, [user, learner, sections])
 
   if (!user?.student_id || failed) return <p className="rounded-lg border border-line p-4" role="status">{locale === 'ta' ? 'மாணவர் பதிவைத் திறக்க முடியவில்லை. பள்ளி அலுவலகத்தை அணுகவும்.' : 'Student record unavailable. Contact the school office to check your account link.'}</p>
   if (loading || !student) {
@@ -90,7 +102,7 @@ export default function ParentPage() {
   }
 
   const outstanding = fees.reduce((s, f) => s + (f.amount_due - f.amount_paid), 0)
-  const nextDue = fees.find((f) => f.status !== 'paid')
+  const nextDue = fees.filter(f => f.amount_due > f.amount_paid).sort((a,b) => a.due_date.localeCompare(b.due_date))[0]
   const attPct = summary?.percentage ?? 0
 
   const today = todayISO()
@@ -99,14 +111,16 @@ export default function ParentPage() {
 
   return (
     <>
+      {children.length > 1 && <label className="mb-3 block max-w-sm">
+        {locale === 'ta' ? 'குழந்தையைத் தேர்ந்தெடுக்கவும்' : 'Select child'}
+        <Select value={student.id} onChange={e => selectStudent(e.target.value)}>
+          {children.map(child => <option key={child.id} value={child.id}>{locale === 'ta' ? child.name_ta : child.name} · {child.admission_no}</option>)}
+        </Select>
+      </label>}
       {/* ── Who this is about. A parent opens the app for one child, so the
              child — not the school — is the header. ── */}
-      <section className="mb-5 overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-card sm:mb-6 sm:p-6">
+      <section className="mb-5 rounded-xl border border-line bg-surface p-4 shadow-card sm:mb-6 sm:p-6">
         <div className="relative flex flex-wrap items-center gap-4">
-          <div
-            className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-peach/25 blur-3xl"
-            aria-hidden
-          />
           <Avatar name={student.name} size={64} ring />
           <div className="relative min-w-0 flex-1">
             <div className="label mb-1">
@@ -121,23 +135,20 @@ export default function ParentPage() {
               {locale === 'ta' ? school.name_ta : school.name}
             </p>
           </div>
-          {report && (
-            <Link href={`/report-card/${student.id}?exam=${exam?.id}`} className="relative shrink-0">
-              <Button variant="outline" size="sm">
-                <FileText size={14} aria-hidden />
-                {t('par.viewReportCard')}
-              </Button>
-            </Link>
-          )}
+          <div className="relative flex w-full flex-wrap gap-2 sm:w-auto text-sm font-semibold">
+            {learner ? <a href="#homework" className="rounded-md bg-forest px-4 py-3 text-white ring-focus">{locale === 'ta' ? 'என் வீட்டுப்பாடம்' : 'My homework'} · {todaysHomework.length}</a>
+              : <Link href="/leave" className="rounded-md bg-forest px-4 py-3 text-white ring-focus">{locale === 'ta' ? 'விடுப்பு விண்ணப்பங்கள்' : 'Leave requests'}</Link>}
+            {report && <Link href={`/report-card/${student.id}?exam=${exam?.id}`} className="flex items-center gap-2 rounded-md border border-line px-4 py-3 ring-focus"><FileText size={16} aria-hidden />{t('par.viewReportCard')}</Link>}
+          </div>
         </div>
       </section>
 
       {/* ── Three things a parent actually checks ──────── */}
       <div className={learner ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-3"}>
         <Stat
-          label={t('par.attendanceSummary')}
-          value={`${attPct}%`}
-          tone={attPct >= 90 ? 'leaf' : attPct >= 75 ? 'clay' : 'danger'}
+          label={locale === 'ta' ? 'வருகைப் பதிவு' : 'Recorded attendance'}
+          value={summary?.total ? `${attPct}%` : '—'}
+          tone={!summary?.total ? 'neutral' : attPct >= 90 ? 'leaf' : attPct >= 75 ? 'clay' : 'danger'}
           icon={<CalendarCheck2 size={17} />}
           sub={
             <>
@@ -149,7 +160,7 @@ export default function ParentPage() {
                 value={attPct}
                 tone={attPct >= 75 ? 'leaf' : 'danger'}
                 className="mt-2"
-                label={t('par.attendanceSummary')}
+                label={locale === 'ta' ? 'வருகைப் பதிவு' : 'Recorded attendance'}
               />
             </>
           }
@@ -171,11 +182,11 @@ export default function ParentPage() {
           label={t('par.latestMarks')}
           value={report?.complete ? `${report.percentage}%` : '—'}
           tone={
-            !report ? 'neutral' : report.percentage >= 75 ? 'leaf' : report.percentage >= 50 ? 'clay' : 'danger'
+            !report?.complete ? 'neutral' : report.percentage >= 75 ? 'leaf' : report.percentage >= 50 ? 'clay' : 'danger'
           }
           icon={<FileText size={17} />}
           sub={
-            report
+            report?.complete
               ? `${t('exam.grade')} ${report.grade}`
               : locale === 'ta'
                 ? 'முடிவுகள் இன்னும் இல்லை'
@@ -218,25 +229,31 @@ export default function ParentPage() {
         <div className="space-y-3 text-sm text-ink-2">
           <p>
             {locale === 'ta'
-              ? 'ஆன்லைன் கட்டண செலுத்தல் விரைவில் வழங்கப்படும். தற்போது, தயவுசெய்து பள்ளி அலுவலகத்தை தொடர்பு கொள்ளவும்:'
-              : 'Online payment is coming soon. For now, please contact the school office to settle this due:'}
+              ? 'கட்டணம் செலுத்த பள்ளி அலுவலகத்தைத் தொடர்பு கொள்ளவும்.'
+              : 'Contact the school office to arrange payment.'}
           </p>
           <div className="rounded-md bg-surface-2 p-3">
             <div className="font-semibold text-ink">{locale === 'ta' ? school.name_ta : school.name}</div>
-            <div className="mt-1 text-ink-2">{school.phone}</div>
+            <a className="mt-1 block text-forest underline" href={`tel:${school.phone.replace(/[^+0-9]/g,'')}`}>{school.phone}</a>
           </div>
-          {nextDue && (
-            <p className="text-xs text-ink-3">
-              {t('fee.dueDate')}: {formatDate(nextDue.due_date, 'long')} · {formatINR(outstanding)}
-            </p>
-          )}
+          <ul className="divide-y divide-line">
+            {fees.filter(fee => fee.amount_due > fee.amount_paid)
+              .sort((a,b) => a.due_date.localeCompare(b.due_date)).map(fee => (
+                <li key={fee.id} className="flex flex-wrap justify-between gap-2 py-2">
+                  <span>{t('fee.term')} {fee.term} · {formatDate(fee.due_date)}</span>
+                  <strong className="tabular">{formatINR(fee.amount_due - fee.amount_paid)}</strong>
+                </li>
+              ))}
+          </ul>
+          <p className="font-semibold">{t('par.feeDue')} · {formatINR(outstanding)}</p>
         </div>
       </Modal>
 
       {/* ── Homework — the reason a parent opens this daily ── */}
+      <div id="homework" className="scroll-mt-20" />
       <Card className="mt-4">
         <CardHeader
-          title={t('par.homework')}
+          title={learner ? locale === 'ta' ? 'என் வீட்டுப்பாடம்' : 'My homework' : t('par.homework')}
           hint={`${t('common.class')} ${section?.label ?? ''} · ${formatDate(todayISO(), 'long')}`}
           action={
             <Badge tone={todaysHomework.length > 0 ? 'leaf' : 'neutral'}>
@@ -267,7 +284,7 @@ export default function ParentPage() {
           <div className="border-t border-line">
             <div className="label px-4 pt-3.5 sm:px-5">{t('hw.recent')}</div>
             <div className="divide-y divide-line">
-              {earlierHomework.slice(0, 5).map((h) => (
+              {earlierHomework.map((h) => (
                 <ParentHomeworkRow key={h.id} hw={h} muted />
               ))}
             </div>
@@ -281,15 +298,6 @@ export default function ParentPage() {
           <CardHeader
             title={t('par.latestMarks')}
             hint={exam ? (locale === 'ta' ? exam.name_ta : exam.name) : undefined}
-            action={
-              report && (
-                <Link href={`/report-card/${student.id}?exam=${exam?.id}`}>
-                  <Button size="sm" variant="outline">
-                    {t('par.viewReportCard')}
-                  </Button>
-                </Link>
-              )
-            }
           />
           {report ? (
             <div className="divide-y divide-line">
@@ -324,7 +332,7 @@ export default function ParentPage() {
               <div className="flex items-center justify-between bg-surface-2/70 px-4 py-3.5">
                 <span className="text-sm font-semibold text-ink">{t('rc.totalMarks')}</span>
                 <span className="tabular font-display text-xl font-semibold text-ink">
-                  {report.total}
+                  {report.complete ? report.total : locale === 'ta' ? 'பதிவு நிலுவை' : 'Pending entry'}
                   <span className="text-xs font-normal text-ink-3">/{report.maxTotal}</span>
                 </span>
               </div>
@@ -338,7 +346,7 @@ export default function ParentPage() {
 
         {/* ── Fee history + announcements ─────────────── */}
         <div className="space-y-4">
-          <Card>
+          {!learner && fees.length > 0 && <Card>
             <CardHeader title={t('fee.title')} />
             <div className="divide-y divide-line">
               {fees.map((f) => (
@@ -356,6 +364,7 @@ export default function ParentPage() {
                     <div className="tabular text-sm font-semibold text-ink">
                       {formatINR(f.amount_due)}
                     </div>
+                    <div className="text-xs text-ink-2">{locale === 'ta' ? 'செலுத்தியது' : 'Paid'} · {formatINR(f.amount_paid)}</div>
                     <Badge
                       tone={
                         f.status === 'paid'
@@ -373,10 +382,11 @@ export default function ParentPage() {
                 </div>
               ))}
             </div>
-          </Card>
+          </Card>}
 
           <Card>
             <CardHeader title={t('par.announcements')} />
+            {!news.length && <Empty title={locale === 'ta' ? 'அறிவிப்புகள் இல்லை' : 'No announcements'} />}
             <div className="divide-y divide-line">
               {news.map((a) => (
                 <div key={a.id} className="px-4 py-3">
@@ -388,7 +398,7 @@ export default function ParentPage() {
                       <div className="text-[13px] font-semibold leading-snug text-ink">
                         {a.title}
                       </div>
-                      <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-ink-2">
+                      <p className="mt-1 break-words text-xs leading-relaxed text-ink-2">
                         {a.body}
                       </p>
                       <div className="mt-1.5 text-2xs text-ink-3">{formatDate(a.sent_at, 'long')}</div>
@@ -434,9 +444,9 @@ function ParentHomeworkRow({ hw, muted = false }: { hw: Homework; muted?: boolea
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="info">{locale === 'ta' ? subject?.name_ta : subject?.name}</Badge>
-          <h3 className="text-sm font-semibold leading-snug text-ink">{hw.title}</h3>
+          <h3 className="break-words text-sm font-semibold leading-snug text-ink">{hw.title}</h3>
         </div>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{hw.description}</p>
+        <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-2">{hw.description}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-2xs text-ink-3">
           <span>
             {t('hw.assignedOn')} {formatDate(hw.assigned_on)}

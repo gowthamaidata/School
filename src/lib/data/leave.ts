@@ -30,6 +30,10 @@ export async function leaveList(user: SessionUser, status?: LeaveStatus, page = 
     && (!date || row.leave_date === date) && (!section || row.section === section))
     .sort((a, b) => b.leave_date.localeCompare(a.leave_date) || b.id.localeCompare(a.id)).slice(page * size, (page + 1) * size)
   let query = getSupabase().from('leave_requests').select('id, student_id, leave_date, reason, status, students!inner(name, section_id)')
+  if (user.role === 'parent') {
+    if (!user.student_id) return []
+    query = query.eq('student_id', user.student_id)
+  }
   if (status) query = query.eq('status',status)
   if (date) query = query.eq('leave_date',date)
   if (section) query = query.eq('students.section_id',section)

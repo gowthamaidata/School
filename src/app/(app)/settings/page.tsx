@@ -19,11 +19,11 @@ interface InstallPromptEvent extends Event {
 
 export default function SettingsPage() {
   const { school } = useSchoolData()
-  const { t, locale, setLocale, theme, setTheme } = usePrefs()
+  const { t, locale, setLocale, theme, setTheme, motion, setMotion } = usePrefs()
   const { user } = useSession()
 
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
-  const [installed, setInstalled] = useState(false)
+  const [installed, setInstalled] = useState(() => typeof window !== 'undefined' && window.matchMedia('(display-mode: standalone)').matches)
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -36,7 +36,6 @@ export default function SettingsPage() {
     }
     window.addEventListener('beforeinstallprompt', onPrompt)
     window.addEventListener('appinstalled', onInstalled)
-    if (window.matchMedia('(display-mode: standalone)').matches) setInstalled(true)
     return () => {
       window.removeEventListener('beforeinstallprompt', onPrompt)
       window.removeEventListener('appinstalled', onInstalled)
@@ -53,7 +52,7 @@ export default function SettingsPage() {
 
   const schoolRows: [string, string][] = [
     [t('common.name'), locale === 'ta' ? school.name_ta : school.name],
-    [locale === 'ta' ? 'வாரியம்' : 'Board', 'Matriculation'],
+    [locale === 'ta' ? 'வாரியம்' : 'Board', ({ matriculation: locale === 'ta' ? 'மெட்ரிகுலேஷன்' : 'Matriculation', cbse: 'CBSE', state: locale === 'ta' ? 'மாநில வாரியம்' : 'State board', icse: 'ICSE' })[school.board]],
     [locale === 'ta' ? 'முகவரி' : 'Address', school.address],
     [t('common.phone'), school.phone],
     ['UDISE', school.udise_code],
@@ -79,8 +78,8 @@ export default function SettingsPage() {
             title={t('set.language')}
             hint={
               locale === 'ta'
-                ? 'ஆசிரியர்கள் விரும்பும் மொழியில் செயலியைப் பயன்படுத்தலாம்'
-                : 'Each user can run the app in the language they prefer'
+                ? 'விருப்பமான மொழியைத் தேர்ந்தெடுக்கவும்'
+                : 'Choose the language for this device'
             }
             action={<Languages size={16} className="text-ink-3" aria-hidden />}
           />
@@ -145,6 +144,10 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
+          <label className="flex items-center justify-between border-t border-line p-4 text-sm font-medium">
+            {locale==='ta'?'அசைவூட்டங்கள்':'Interface animations'}
+            <input type="checkbox" checked={motion} onChange={e=>setMotion(e.target.checked)} className="h-5 w-5 accent-forest" />
+          </label>
         </Card>
 
         {/* ── Install ─────────────────────────────────── */}
@@ -156,7 +159,7 @@ export default function SettingsPage() {
           />
           <div className="p-3.5">
             {installed ? (
-              <div className="flex items-center gap-2 rounded-md border border-leaf/25 bg-leaf-dim px-3.5 py-3 text-sm font-medium text-leaf">
+              <div className="flex items-center gap-2 rounded-md border border-leaf/25 bg-leaf-dim px-3.5 py-3 text-sm font-medium text-leaf-ink">
                 <Check size={16} aria-hidden />
                 {locale === 'ta' ? 'செயலி நிறுவப்பட்டுள்ளது' : 'App is installed on this device'}
               </div>
@@ -211,11 +214,9 @@ export default function SettingsPage() {
             <p className="text-xs leading-relaxed text-ink-2">
               {IS_DEMO
                 ? locale === 'ta'
-                  ? 'செயலி உள்ளமைந்த மாதிரித் தரவில் இயங்குகிறது — இணையம் இல்லாமலும் செயல்விளக்கம் காட்டலாம். உண்மைப் பள்ளிக்கு NEXT_PUBLIC_DATA_MODE=supabase என மாற்றி, supabase/schema.sql-ஐ இயக்கவும்.'
-                  : 'Running on built-in sample data, so a demo works with no internet and no database. For a real school, set NEXT_PUBLIC_DATA_MODE=supabase and run supabase/schema.sql.'
-                : locale === 'ta'
-                  ? 'Supabase-உடன் இணைக்கப்பட்டுள்ளது. ஒவ்வொரு அட்டவணையிலும் school_id அடிப்படையில் Row-Level Security செயல்படுகிறது.'
-                  : 'Connected to Supabase. Row-Level Security is enforced on every table using school_id.'}
+                  ? 'இவை மாதிரிப் பதிவுகள். உண்மையான மாணவர் விவரங்களை உள்ளிட வேண்டாம்.'
+                  : 'Use fictional details only. Changes to sample records may reset when you reload.'
+                : locale === 'ta' ? 'பள்ளிக் கணக்கில் உள்நுழைந்துள்ளீர்கள்.' : 'Signed in to your school account.'}
             </p>
           </div>
         </Card>
@@ -229,8 +230,8 @@ export default function SettingsPage() {
           <dl className="divide-y divide-line">
             {schoolRows.map(([k, v]) => (
               <div key={k} className="flex gap-4 px-4 py-3 text-sm sm:px-5">
-                <dt className="w-40 shrink-0 text-ink-3">{k}</dt>
-                <dd className="min-w-0 flex-1 font-medium text-ink">{v}</dd>
+                <dt className="w-1/3 shrink-0 text-ink-3">{k}</dt>
+                <dd className="min-w-0 flex-1 break-words font-medium text-ink">{v}</dd>
               </div>
             ))}
           </dl>

@@ -12,11 +12,11 @@ import type { Announcement } from '@/lib/data/types'
 import { formatDate } from '@/lib/utils'
 import {
   Badge, Button, Card, CardHeader, Field, Input, PageHeader, Progress,
-  Select, Skeleton, Textarea, Toast,
+  Modal, Empty, ErrorState, SearchInput, Select, Skeleton, Textarea, Toast,
 } from '@/components/ui'
 
 export default function CommunicationPage() {
-  const { staff } = useSchoolData()
+  const { staff, sections } = useSchoolData()
   const { t, locale } = usePrefs()
   const { user } = useSession()
 
@@ -25,47 +25,55 @@ export default function CommunicationPage() {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [standard, setStandard] = useState<string>('')
-  const [recipientCount, setRecipientCount] = useState(0)
+  const ta = locale === 'ta'
+  const [query, setQuery] = useState('')
+  const [review, setReview] = useState(false)
+  const [audience, setAudience] = useState('')
+  const [failed, setFailed] = useState(false)
+  const [revision, refresh] = useState(0)
+  const [publishError, setPublishError] = useState(false)
+  const standards = [...new Set(sections.map(section => section.standard))].sort((a,b) => a - b)
+  const recipientCount = sections.filter(section => !standard || section.standard === Number(standard))
+    .reduce((total, section) => total + section.strength, 0)
+  const search = query.toLowerCase().trim()
+  const history = items.filter(item =>
+    (!audience || (item.standard?.toString() ?? 'school') === audience) &&
+    [item.title, item.body].some(text => text.toLowerCase().includes(search))
+  )
   const [sending, setSending] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
-    repo.getAnnouncements().then((a) => {
-      setItems(a)
-      setLoading(false)
-    })
-  }, [])
+    let active = true
+    repo.getAnnouncements().then(rows => {
+      if (active) setItems(rows)
+    }).catch(() => { if (active) setFailed(true) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [revision])
 
-  useEffect(() => {
-    let alive = true
-    repo.getStudents(standard ? { standard: Number(standard) } : undefined).then((students) => {
-      if (!alive) return
-      setRecipientCount(students.length)
-    })
-    return () => {
-      alive = false
-    }
-  }, [standard])
-
+  const canSend = title.trim().length > 2 && body.trim().length > 5 && !loading
   async function send() {
-    if (!title.trim() || !body.trim() || !user) return
+    if (!canSend || !user || sending) return
     setSending(true)
+    setPublishError(false)
     try {
-      await repo.sendAnnouncement({
-      title: title.trim(),
-      body: body.trim(),
-      standard: standard ? Number(standard) : null,
-      channels: ['portal'],
-      sentBy: user.id,
-    })
-    setTitle('')
-    setBody('')
-    setToast(`${t('msg.sent')} · ${recipientCount} ${t('msg.recipients')}`)
-    setItems(await repo.getAnnouncements())
-    } catch { setToast(t('common.error')) } finally { setSending(false) }
+      const saved = await repo.sendAnnouncement({
+        title: title.trim(),
+        body: body.trim(),
+        standard: standard ? Number(standard) : null,
+        channels: ['portal'],
+        sentBy: user.id,
+      })
+      setItems(previous => [saved, ...previous])
+      setTitle('')
+      setBody('')
+      setQuery('')
+      setAudience('')
+      setToast(`${ta ? 'வெளியிடப்பட்டது' : 'Published'} · ${saved.recipients} ${t('common.students')}`)
+    } catch { setPublishError(true) }
+    finally { setSending(false); setReview(false) }
   }
-
-  const canSend = title.trim().length > 2 && body.trim().length > 5
 
   return (
     <>
@@ -79,24 +87,25 @@ export default function CommunicationPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(320px,380px)_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
         {/* ── Composer ────────────────────────────────── */}
-        <Card className="h-fit lg:sticky lg:top-6">
+        <Card className="h-fit lg:sticky lg:top-20">
           <CardHeader title={t('msg.compose')} hint={t('msg.whatsappNote')} />
           <div className="space-y-3.5 p-4">
-            <Field label={t('msg.subjectLine')}>
+            <Field label={t('msg.subjectLine')} hint={ta ? 'குறைந்தது 3 எழுத்துகள்' : 'At least 3 characters'}>
               <Input
                 value={title}
+                maxLength={150}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={
                   locale === 'ta'
-                    ? 'எ.கா. அரையாண்டுத் தேர்வு அட்டவணை'
-                    : 'e.g. Half-Yearly examination timetable'
+                    ? 'எ.கா. தேர்வு அட்டவணை'
+                    : 'e.g. Exam timetable'
                 }
               />
             </Field>
 
-            <Field label={t('msg.body')} hint={`${body.length} / 1000`}>
+            <Field label={t('msg.body')} hint={`${ta ? 'குறைந்தது 6 எழுத்துகள்' : 'At least 6 characters'} · ${body.length} / 1000`}>
               <Textarea
                 rows={6}
                 maxLength={1000}
@@ -113,7 +122,7 @@ export default function CommunicationPage() {
             <Field label={t('msg.audience')}>
               <Select value={standard} onChange={(e) => setStandard(e.target.value)}>
                 <option value="">{t('msg.allParents')}</option>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                {standards.map((n) => (
                   <option key={n} value={n}>
                     {t('common.class')} {n}
                   </option>
@@ -122,25 +131,41 @@ export default function CommunicationPage() {
             </Field>
 
             <div className="well flex items-center justify-between px-3.5 py-3">
-              <span className="text-xs text-ink-2">{t('msg.recipients')}</span>
+              <span className="text-xs text-ink-2">{ta ? 'மாணவர்கள் (தோராயமாக)' : 'Estimated students'}</span>
               <span className="tabular font-display text-xl font-semibold text-ink">
                 {recipientCount}
               </span>
             </div>
 
-            <Button onClick={send} disabled={!canSend} loading={sending} className="w-full">
+            {publishError && <p className="text-sm text-danger-ink" role="alert">{t('common.error')} · {t('common.retry')}</p>}
+            <Button onClick={() => setReview(true)} disabled={!canSend} loading={sending} className="w-full">
               <Send size={15} aria-hidden />
-              {t('common.send')}
+              {ta ? 'சரிபார்த்து வெளியிடு' : 'Review and publish'}
             </Button>
           </div>
         </Card>
 
         {/* ── Sent history ────────────────────────────── */}
         <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <SearchInput label={ta ? 'அறிவிப்புகளைத் தேடு' : 'Search announcements'}
+            placeholder={ta ? 'அறிவிப்பைத் தேடு' : 'Search subject or message'}
+            value={query} onValueChange={setQuery} />
+          <Select aria-label={ta ? 'அறிவிப்புகளை வடிகட்டு' : 'Filter announcements by audience'} value={audience} onChange={e=>setAudience(e.target.value)}>
+            <option value="">{ta ? 'அனைத்து அறிவிப்புகளும்' : 'All announcements'}</option>
+            <option value="school">{ta ? 'பள்ளி முழுவதும்' : 'Schoolwide'}</option>
+            {standards.map(n => <option key={n} value={n}>{t('common.class')} {n}</option>)}
+          </Select>
+          </div>
+          {failed && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => {
+            setLoading(true); setFailed(false); refresh(n => n + 1)
+          }} />}
           {loading
             ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-32" />)
-            : items.map((a) => {
+            : !history.length && !failed ? <Card><Empty title={query || audience ? t('common.noResults') : (ta ? 'அறிவிப்புகள் இல்லை' : 'No announcements yet')} icon={<Megaphone size={24} />} /></Card>
+            : history.map((a) => {
                 const readPct = a.recipients ? (a.read / a.recipients) * 100 : 0
+                const hasDeliveryData = a.delivered > 0 || a.read > 0 || a.channels.some(channel => channel !== 'portal')
                 const sender = staff.find(s => s.id === a.sent_by)
                 return (
                   <Card key={a.id} className="p-4">
@@ -151,7 +176,7 @@ export default function CommunicationPage() {
                       >
                         <Megaphone size={16} />
                       </span>
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm font-semibold text-ink">{a.title}</h3>
                           {a.standard && (
@@ -161,12 +186,12 @@ export default function CommunicationPage() {
                           )}
                           {a.channels.map((c) => (
                             <Badge key={c} tone={c === 'whatsapp' ? 'leaf' : 'neutral'}>
-                              {c === 'whatsapp' ? 'WhatsApp' : c === 'sms' ? 'SMS' : 'App'}
+                              {c === 'whatsapp' ? 'WhatsApp' : c === 'sms' ? 'SMS' : t('msg.channelPortal')}
                             </Badge>
                           ))}
                         </div>
 
-                        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{a.body}</p>
+                        <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{a.body}</p>
 
                         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-2xs text-ink-3">
                           <span>{formatDate(a.sent_at, 'long')}</span>
@@ -174,14 +199,12 @@ export default function CommunicationPage() {
                           <span className="tabular">
                             {a.recipients} {t('msg.recipients')}
                           </span>
-                          <span className="tabular text-leaf-ink">
+                          {hasDeliveryData && <span className="tabular text-leaf-ink">
                             {a.delivered} {t('msg.delivered')}
-                          </span>
+                          </span>}
                         </div>
 
-                        {/* Read-through is the number that tells you whether the
-                            message actually landed, so it gets the bar. */}
-                        <div className="mt-2.5 flex items-center gap-2.5">
+                        {hasDeliveryData && <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
                           <Progress
                             value={readPct}
                             tone={readPct >= 60 ? 'leaf' : 'clay'}
@@ -192,7 +215,7 @@ export default function CommunicationPage() {
                           <span className="tabular text-2xs font-semibold text-ink-2">
                             {Math.round(readPct)}% {t('msg.read')}
                           </span>
-                        </div>
+                        </div>}
                       </div>
                     </div>
                   </Card>
@@ -201,6 +224,20 @@ export default function CommunicationPage() {
         </div>
       </div>
 
+      <Modal open={review} onClose={() => { if (!sending) setReview(false) }}
+        title={ta ? 'குடும்பப் பக்கத்தில் வெளியிடவா?' : 'Publish to the family portal?'}
+        footer={<>
+          <Button variant="ghost" disabled={sending} onClick={() => setReview(false)}>{t('common.cancel')}</Button>
+          <Button loading={sending} onClick={send}>{ta ? 'வெளியிடு' : 'Publish'}</Button>
+        </>}>
+        <p className="mb-4 text-sm font-semibold text-forest-ink">
+          {standard ? t('common.class') + ' ' + standard : t('msg.allParents')} · {recipientCount} {t('common.students')}
+        </p>
+        <article className="rounded-md bg-surface-2 p-4 [overflow-wrap:anywhere]">
+          <strong>{title.trim()}</strong>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{body.trim()}</p>
+        </article>
+      </Modal>
       {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
     </>
   )

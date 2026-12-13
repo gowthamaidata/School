@@ -29,9 +29,34 @@ import type {
 
 const sb = () => getSupabase()
 
+// Supabase applies a configurable row cap. Always sort by a unique key and
+// advance by the number returned, even when the project caps below 1,000.
+async function allRows<T>(query: {
+  range(from: number, to: number): PromiseLike<{
+    data: T[] | null
+    error: { message: string } | null
+    count: number | null
+  }>
+}): Promise<T[]> {
+  const rows: T[] = []
+  do {
+    const page = await query.range(rows.length, rows.length + 999)
+    const batch = unwrap(page)
+    if (!batch.length) break
+    rows.push(...batch)
+    if (page.count === null ? batch.length < 1000 : rows.length >= page.count) break
+  } while (true)
+  return rows
+}
+
 /* ── Row mappers ────────────────────────────────────────────────── */
 /* The database uses snake_case; the app's types already do too, so most
    of these are pass-throughs with a couple of computed fields. */
+
+// Optional translated names in imported registers may be null or blank.
+function withTamilName<T extends {name: string; name_ta: string}>(row: T): T {
+  return { ...row, name_ta: row.name_ta?.trim() || row.name }
+}
 
 function toSection(r: Record<string, unknown>): ClassSection {
   return {
@@ -91,31 +116,34 @@ export const supabaseRepo = {
     const rows = unwrap(
       await sb()
         .from('sections')
-        .select('*, students(count)')
+        .select('*, schools!inner(academic_year), students(count)')
+        .eq('students.active', true)
         .order('standard')
         .order('section'),
     ) as Record<string, unknown>[]
 
-    return rows.map((r) => {
+    return rows.filter(r => (r.schools as School).academic_year === r.academic_year).map((r) => {
       const counts = r.students as { count: number }[] | undefined
       return toSection({ ...r, strength: counts?.[0]?.count ?? 0 })
     })
   },
 
   async getSubjects(): Promise<Subject[]> {
-    return unwrap(await sb().from('subjects').select('*').order('code')) as Subject[]
+    const rows = unwrap(await sb().from('subjects').select('*').order('code')) as Subject[]
+    return rows.map(withTamilName)
   },
 
   async getStaff(): Promise<Staff[]> {
     const [profiles, sections] = await Promise.all([
-      sb().from('profiles').select('*').in('role', ['teacher','admin','principal','correspondent']).order('full_name'),
-      sb().from('sections').select('id, class_teacher_id'),
+      sb().from('profiles').select('*').in('role', ['teacher','admin','principal','correspondent']).eq('active', true).order('full_name'),
+      sb().from('sections').select('id, class_teacher_id, academic_year, schools!inner(academic_year)'),
     ])
 
-    const secRows = unwrap(sections) as { id: string; class_teacher_id: string | null }[]
+    const secRows = unwrap(sections)
     const byTeacher = new Map<string, string[]>()
     for (const s of secRows) {
-      if (!s.class_teacher_id) continue
+      const school = Array.isArray(s.schools) ? s.schools[0] : s.schools
+      if (!s.class_teacher_id || s.academic_year !== school?.academic_year) continue
       byTeacher.set(s.class_teacher_id, [...(byTeacher.get(s.class_teacher_id) ?? []), s.id])
     }
 
@@ -136,46 +164,37 @@ export const supabaseRepo = {
     standard?: number
     query?: string
   }): Promise<Student[]> {
-    let q = sb().from('students').select('*').eq('active', true)
+    let q = sb().from('students').select('*, sections!inner(academic_year, schools!inner(academic_year))', { count: 'exact' }).eq('active', true)
 
     if (filter?.sectionId) q = q.eq('section_id', filter.sectionId)
     if (filter?.query) {
-      const term = filter.query.replace(/[^\p{L}\p{M}\p{N} .-]/gu, '').slice(0, 80)
+      const term = filter.query.replace(/[^\p{L}\p{M}\p{N} ./-]/gu, '').slice(0, 80)
       q = q.or(
         [
           `name.ilike.%${term}%`,
           `name_ta.ilike.%${term}%`,
           `admission_no.ilike.%${term}%`,
+          `guardian_name.ilike.%${term}%`,
           `father_name.ilike.%${term}%`,
           `guardian_phone.ilike.%${term}%`,
         ].join(','),
       )
     }
 
-    let rows = unwrap(await q.order('roll_no').limit(1000)) as Student[]
-
-    // `standard` lives on sections, so filter after the join rather than
-    // forcing an inner-join syntax that fights with the search `or`.
-    if (filter?.standard) {
-      const secs = unwrap(
-        await sb().from('sections').select('id').eq('standard', filter.standard),
-      ) as { id: string }[]
-      const ids = new Set(secs.map((s) => s.id))
-      rows = rows.filter((s) => ids.has(s.section_id))
-    }
-    return rows
+    if (filter?.standard) q = q.eq('sections.standard', filter.standard)
+    const rows = await allRows(q.order('roll_no').order('id'))
+    return (rows.filter(row => row.sections.academic_year === row.sections.schools.academic_year) as Student[]).map(withTamilName)
   },
 
   async getStudent(id: string): Promise<Student | null> {
     const rows = unwrap(await sb().from('students').select('*').eq('id', id).limit(1)) as Student[]
-    return rows[0] ?? null
+    return rows[0] ? withTamilName(rows[0]) : null
   },
 
   /* ── Attendance ──────────────────────────────────────── */
   async getAttendanceForSection(sectionId: string, date: string): Promise<AttendanceRecord[]> {
-    return unwrap(
-      await sb().from('attendance').select('*').eq('section_id', sectionId).eq('date', date),
-    ) as AttendanceRecord[]
+    return allRows(sb().from('attendance').select('*', { count: 'exact' })
+      .eq('section_id', sectionId).eq('date', date).order('id'))
   },
 
   async saveAttendance(input: {
@@ -208,53 +227,26 @@ export const supabaseRepo = {
   },
 
   async getAttendanceSummary(studentId: string): Promise<AttendanceSummary> {
-    const rows = unwrap(
-      await sb().from('attendance').select('status').eq('student_id', studentId),
-    ) as { status: AttendanceStatus }[]
-
-    const present = rows.filter((r) => r.status !== 'absent').length
-    const absent = rows.filter((r) => r.status === 'absent').length
-    const late = rows.filter((r) => r.status === 'late').length
-
-    return {
-      student_id: studentId,
-      present,
-      absent,
-      late,
-      total: rows.length,
-      percentage: pct(present, rows.length),
-    }
+    const { data, error } = await sb().from('attendance_summary')
+      .select('student_id, present, absent, late, total, percentage').eq('student_id', studentId).maybeSingle()
+    if (error) throw error
+    return data ?? { student_id: studentId, present: 0, absent: 0, late: 0, total: 0, percentage: 0 }
   },
 
   async getLowAttendanceStudents(threshold = 75) {
-    // Aggregating per student in the client would mean pulling every row.
-    // Create this view once (see docs/SUPABASE.md) and the work stays in PG:
-    //
-    //   create or replace view attendance_summary as
-    //   select school_id, student_id,
-    //          count(*) filter (where status <> 'absent') as present,
-    //          count(*) filter (where status = 'absent')  as absent,
-    //          count(*) filter (where status = 'late')    as late,
-    //          count(*)                                   as total,
-    //          round(100.0 * count(*) filter (where status <> 'absent')
-    //                / nullif(count(*),0), 1)             as percentage
-    //   from attendance group by school_id, student_id;
-    const rows = unwrap(
-      await sb()
-        .from('attendance_summary')
-        .select('*, students(*, sections(*))')
-        .lt('percentage', threshold)
-        .order('percentage', { ascending: true })
-        .limit(100),
-    ) as Record<string, unknown>[]
+    const rows = await allRows(sb().from('attendance_summary')
+      .select('*, students!inner(*, sections!inner(*, schools!inner(academic_year)))', { count: 'exact' })
+      .eq('students.active', true).lt('percentage', threshold)
+      .order('percentage').order('student_id')) as Record<string, unknown>[]
 
     return rows
       .map((r) => {
         const student = r.students as Student | null
         if (!student) return null
         const section = (student as unknown as { sections?: Record<string, unknown> }).sections
+        if (!section || section.academic_year !== (section.schools as School).academic_year) return null
         return {
-          student,
+          student: withTamilName(student),
           summary: {
             student_id: r.student_id as string,
             present: r.present as number,
@@ -272,9 +264,13 @@ export const supabaseRepo = {
   async getClassAttendanceToday(date = todayISO()): Promise<ClassAttendanceRow[]> {
     const [sections, records] = await Promise.all([
       this.getSections(),
-      sb().from('attendance').select('section_id, status').eq('date', date),
+      allRows(sb().from('attendance').select('section_id, status, students!inner(section_id)', { count: 'exact' })
+        .eq('date', date).eq('students.active', true).order('id')),
     ])
-    const rows = unwrap(records) as { section_id: string; status: AttendanceStatus }[]
+    const rows = records.filter(row => {
+      const pupil = Array.isArray(row.students) ? row.students[0] : row.students
+      return row.section_id === pupil?.section_id
+    })
 
     return sections.map((sec) => {
       const mine = rows.filter((r) => r.section_id === sec.id)
@@ -287,7 +283,7 @@ export const supabaseRepo = {
         present,
         absent,
         percentage: mine.length ? pct(present, mine.length) : 0,
-        marked: mine.length > 0,
+        marked: mine.length > 0 && mine.length === sec.strength,
       }
     })
   },
@@ -299,13 +295,14 @@ export const supabaseRepo = {
     sectionId?: string
     query?: string
   }) {
-    let q = sb().from('fee_records').select('*, students(*, sections(*))')
+    let q = sb().from('fee_records').select('*, students!inner(*, sections(*))', { count: 'exact' })
 
     if (filter?.term) q = q.eq('term', filter.term)
     if (filter?.status === 'unpaid') q = q.neq('status', 'paid')
     else if (filter?.status) q = q.eq('status', filter.status)
 
-    const rows = unwrap(await q.limit(2000)) as Record<string, unknown>[]
+    if (filter?.sectionId) q = q.eq('students.section_id', filter.sectionId)
+    const rows = await allRows(q.order('id')) as Record<string, unknown>[]
 
     let joined = rows
       .map((r) => {
@@ -314,18 +311,18 @@ export const supabaseRepo = {
         const { sections, ...rest } = student
         return {
           record: r as unknown as FeeRecord,
-          student: rest as Student,
+          student: withTamilName(rest),
           section: sections ? toSection(sections) : ({} as ClassSection),
         }
       })
       .filter(Boolean) as { record: FeeRecord; student: Student; section: ClassSection }[]
 
-    if (filter?.sectionId) joined = joined.filter((r) => r.section.id === filter.sectionId)
     if (filter?.query) {
       const term = filter.query.toLowerCase().trim()
       joined = joined.filter(
         (r) =>
           r.student.name.toLowerCase().includes(term) ||
+          r.student.name_ta?.toLowerCase().includes(term) ||
           r.student.admission_no.toLowerCase().includes(term) ||
           (r.student.guardian_phone ?? '').includes(term),
       )
@@ -340,8 +337,8 @@ export const supabaseRepo = {
   },
 
   async getFeePayments(feeId: string): Promise<FeePayment[]> {
-    return unwrap(await sb().from('fee_payments').select('id, fee_id, amount, method, recorded_at, balance_after, receipt_no')
-      .eq('fee_id', feeId).order('recorded_at', { ascending: false })) as FeePayment[]
+    return allRows(sb().from('fee_payments').select('id, fee_id, amount, method, recorded_at, balance_after, receipt_no', { count: 'exact' })
+      .eq('fee_id', feeId).order('recorded_at', { ascending: false }).order('receipt_no', { ascending: false }))
   },
 
   async recordPayment(input: { feeId: string; amount: number; method: string; requestId: string }): Promise<void> {
@@ -352,30 +349,21 @@ export const supabaseRepo = {
   async sendFeeReminders(term: number): Promise<number> {
     // Counting here; actual WhatsApp dispatch belongs in a server route or an
     // Edge Function so the API token never reaches the browser.
-    const rows = unwrap(
-      await sb().from('fee_records').select('id').eq('term', term).neq('status', 'paid'),
-    ) as { id: string }[]
-    return rows.length
+    const { count, error } = await sb().from('fee_records').select('id', { head: true, count: 'exact' })
+      .eq('term', term).neq('status', 'paid')
+    if (error) throw error
+    return count ?? 0
   },
 
   /* ── Exams & marks ───────────────────────────────────── */
   async getExams(): Promise<Exam[]> {
-    return unwrap(await sb().from('exams').select('*').order('start_date')) as Exam[]
+    const rows = unwrap(await sb().from('exams').select('*').order('start_date')) as Exam[]
+    return rows.map(exam => ({ ...withTamilName(exam), start_date: exam.start_date ?? '', end_date: exam.end_date ?? '' }))
   },
 
   async getMarks(examId: string, sectionId: string): Promise<Mark[]> {
-    const students = unwrap(
-      await sb().from('students').select('id').eq('section_id', sectionId),
-    ) as { id: string }[]
-    if (students.length === 0) return []
-
-    return unwrap(
-      await sb()
-        .from('marks')
-        .select('*')
-        .eq('exam_id', examId)
-        .in('student_id', students.map((s) => s.id)),
-    ) as Mark[]
+    return allRows(sb().from('marks').select('*, students!inner(id)', { count: 'exact' })
+      .eq('exam_id', examId).eq('students.section_id', sectionId).eq('students.active', true).order('id'))
   },
 
   async saveMarks(
@@ -503,16 +491,13 @@ export const supabaseRepo = {
     channels: Announcement['channels']
     sentBy: string
   }): Promise<Announcement> {
-    const schoolId = (await this.getSchool()).id
-
-    let countQuery = sb().from('students').select('id', { count: 'exact', head: true }).eq('active', true)
-    if (input.standard) {
-      const secs = unwrap(
-        await sb().from('sections').select('id').eq('standard', input.standard),
-      ) as { id: string }[]
-      countQuery = countQuery.in('section_id', secs.map((s) => s.id))
-    }
-    const { count } = await countQuery
+    const school = await this.getSchool()
+    const schoolId = school.id
+    let countQuery = sb().from('students').select('id, sections!inner(id)', { count: 'exact', head: true })
+      .eq('active', true).eq('sections.academic_year', school.academic_year)
+    if (input.standard) countQuery = countQuery.eq('sections.standard', input.standard)
+    const { count, error } = await countQuery
+    if (error) throw error
     const recipients = count ?? 0
 
     const inserted = unwrap(
@@ -548,7 +533,7 @@ export const supabaseRepo = {
     const { data, error } = await sb().rpc('collection_months')
     if (error) throw error
     return ((data ?? []) as { month_key: string; amount: number }[]).reverse().map(row => ({
-      month: new Date(row.month_key + '-01').toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' }),
+      month: row.month_key,
       amount: Number(row.amount),
     }))
   },
@@ -574,12 +559,13 @@ export const supabaseRepo = {
       await sb().from('sections').select('id').eq('class_teacher_id', data.user.id),
     ) as { id: string }[]
 
-    let studentId: string | undefined
+    let studentIds: string[] = []
     if (p.role === 'parent' || p.role === 'student') {
       const wards = unwrap(
-        await sb().from('guardians').select('student_id').eq('profile_id', data.user.id).order('student_id').limit(1),
+        await sb().from('guardians').select('student_id, students!inner(id)').eq('profile_id', data.user.id)
+          .eq('students.active', true).order('student_id'),
       ) as { student_id: string }[]
-      studentId = wards[0]?.student_id
+      studentIds = wards.map(row => row.student_id)
     }
 
     return {
@@ -590,7 +576,7 @@ export const supabaseRepo = {
       designation: (p.designation as string) ?? '',
       email: (p.email as string) ?? data.user.email ?? '',
       section_ids: sections.map((s) => s.id),
-      ...(studentId ? { student_id: studentId } : {}),
+      ...(studentIds.length ? { student_id: studentIds[0], student_ids: studentIds } : {}),
     }
   },
 
@@ -670,7 +656,7 @@ export const supabaseRepo = {
   },
 
   async deleteHomework(id: string): Promise<void> {
-    unwrap(await sb().from('homework').delete().eq('id', id))
+    unwrap(await sb().from('homework').delete().eq('id', id).select('id').single())
   },
 
   /**
@@ -684,14 +670,13 @@ export const supabaseRepo = {
     const day = date ?? todayISO()
 
     const [sections, rows] = await Promise.all([
-      sb().from('sections').select('id,standard,section,label').order('standard'),
+      this.getSections(),
       sb()
         .from('homework')
         .select('section_id, subjects(name)')
         .eq('assigned_on', day),
     ])
 
-    const secs = unwrap(sections) as { id: string; label: string }[]
     // PostgREST returns an embedded one-to-one as an object on some versions
     // and a single-element array on others, so normalise rather than assume.
     const hw = unwrap(rows) as {
@@ -704,7 +689,7 @@ export const supabaseRepo = {
       return Array.isArray(s) ? (s[0]?.name ?? '') : s.name
     }
 
-    return secs.map((sec) => {
+    return sections.map((sec) => {
       const mine = hw.filter((h) => h.section_id === sec.id)
       return {
         section_id: sec.id,

@@ -2,10 +2,11 @@
 
 import { useSchoolData } from '@/components/school-workspace'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BookOpenCheck, CalendarDays, FileText, Save, TrendingUp } from 'lucide-react'
 
+import { useUnsaved } from '../_academic/use-unsaved'
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
 import { repo } from '@/lib/data/repository'
@@ -26,28 +27,34 @@ export default function ExamsPage() {
   const [sections, setSections] = useState<ClassSection[]>([])
   const [examId, setExamId] = useState('')
   const [sectionId, setSectionId] = useState('')
-  const [subjectId, setSubjectId] = useState('')
+  const [preferredSubject, setSubjectId] = useState('')
 
   const [students, setStudents] = useState<Student[]>([])
   const [marks, setMarks] = useState<Mark[]>([])
-  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [changes, setDraft] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
-  const [dirty, setDirty] = useState(false)
+  const dirty = Object.keys(changes).length > 0
+  const discard = useUnsaved(dirty, locale)
   /** Marks entry is a typing task, so the inputs are wired for the keyboard:
    *  Enter / ↓ moves to the next student, ↑ goes back. */
   const inputsRef = useRef<(HTMLInputElement | null)[]>([])
 
   useEffect(() => {
+    let active = true
     Promise.all([repo.getExams(), repo.getSections()]).then(([e, s]) => {
+      if (!active) return
       setExams(e)
       s = user?.role === 'teacher' ? s.filter(sec => user.section_ids?.includes(sec.id)) : s
       setSections(s)
       setExamId(e.find((x) => x.published)?.id ?? e[0]?.id ?? '')
+      if (!e.length || !s.length) setLoading(false)
       const mine = user?.section_ids?.[0]
-      setSectionId(mine && s.some((x) => x.id === mine) ? mine : s[7]?.id ?? s[0]?.id ?? '')
-    })
+      setSectionId(mine && s.some((x) => x.id === mine) ? mine : s[0]?.id ?? '')
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
   }, [user])
 
   const section = sections.find((s) => s.id === sectionId)
@@ -56,39 +63,36 @@ export default function ExamsPage() {
     [section, allSubjects],
   )
 
-  useEffect(() => {
-    if (subjects.length && !subjects.some((s) => s.id === subjectId)) {
-      setSubjectId(subjects[0].id)
+  const subjectId = subjects.find(s => s.id === preferredSubject)?.id ?? subjects[0]?.id ?? ''
+  const [revision, setRevision] = useState(0)
+  function choose(set: (id: string) => void, id: string) {
+    if (dirty && !window.confirm(discard)) return
+    setDraft({})
+    if (set !== setSubjectId) {
+      setLoading(true)
+      setStudents([])
+      setMarks([])
     }
-  }, [subjects, subjectId])
-
-  const load = useCallback(async () => {
+    set(id)
+  }
+  useEffect(() => {
     if (!examId || !sectionId) return
-    setLoading(true)
-    const [roster, ms] = await Promise.all([
-      repo.getStudents({ sectionId }),
-      repo.getMarks(examId, sectionId),
-    ])
-    setStudents(roster)
-    setMarks(ms)
-    setLoading(false)
-  }, [examId, sectionId])
+    let active = true
+    Promise.all([repo.getStudents({ sectionId }), repo.getMarks(examId, sectionId)])
+      .then(([roster, ms]) => {
+        if (!active) return
+        setStudents(roster)
+        const enrolled = new Set(roster.map(s => s.id))
+        setMarks(ms.filter(m => enrolled.has(m.student_id)))
+        setDraft({})
+        setLoading(false)
+      }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [examId, sectionId, revision])
 
-  useEffect(() => {
-    load()
-  }, [load])
-
-  // Seed the editable draft from saved marks whenever the subject changes.
-  useEffect(() => {
-    if (!subjectId) return
-    const d: Record<string, string> = {}
-    for (const s of students) {
-      const m = marks.find((x) => x.student_id === s.id && x.subject_id === subjectId)
-      d[s.id] = m?.absent ? 'AB' : m?.marks_obtained != null ? String(m.marks_obtained) : ''
-    }
-    setDraft(d)
-    setDirty(false)
-  }, [subjectId, students, marks])
+  const saved = useMemo(() => Object.fromEntries(marks.filter(m => m.subject_id === subjectId)
+    .map(m => [m.student_id, m.absent ? 'AB' : String(m.marks_obtained ?? '')])), [marks, subjectId])
+  const draft = useMemo<Record<string,string>>(() => ({ ...saved, ...changes }), [saved, changes])
 
   const subject = subjects.find((s) => s.id === subjectId)
   const maxMarks = subject?.max_marks ?? 100
@@ -96,9 +100,9 @@ export default function ExamsPage() {
 
   const stats = useMemo(() => {
     const values = Object.values(draft)
-      .filter((v) => v !== '' && v.toUpperCase() !== 'AB')
+      .filter((v) => /^\d+(\.\d{1,2})?$/.test(v.trim()))
       .map(Number)
-      .filter((n) => !Number.isNaN(n))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= maxMarks)
     if (values.length === 0) return { avg: 0, pass: 0, top: 0, entered: 0 }
     const avg = values.reduce((a, b) => a + b, 0) / values.length
     const pass = (values.filter((v) => v >= passMarks).length / values.length) * 100
@@ -108,7 +112,7 @@ export default function ExamsPage() {
       top: Math.max(...values),
       entered: values.length,
     }
-  }, [draft, passMarks])
+  }, [draft, passMarks, maxMarks])
 
   /** Grade spread for the subject in view — the one insight a teacher
    *  actually acts on while entering marks. */
@@ -117,12 +121,12 @@ export default function ExamsPage() {
       { label: 'A1–A2 (81%+)', min: 81, tone: 'leaf' },
       { label: 'B1–B2 (61–80%)', min: 61, tone: 'forest' },
       { label: 'C1–C2 (41–60%)', min: 41, tone: 'clay' },
-      { label: locale === 'ta' ? '40%க்குக் கீழ்' : 'Below 41%', min: 0, tone: 'danger' },
+      { label: locale === 'ta' ? '41%க்குக் கீழ்' : 'Below 41%', min: 0, tone: 'danger' },
     ]
     const values = Object.values(draft)
-      .filter((v) => v !== '' && v.toUpperCase() !== 'AB')
+      .filter((v) => /^\d+(\.\d{1,2})?$/.test(v.trim()))
       .map(Number)
-      .filter((n) => !Number.isNaN(n))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= maxMarks)
       .map((n) => (n / maxMarks) * 100)
     return bands.map((b, i) => {
       const upper = i === 0 ? Infinity : bands[i - 1].min
@@ -147,14 +151,18 @@ export default function ExamsPage() {
   }
 
   async function save() {
-    if (!examId || !subjectId) return
-    const invalid = students.some(s => {
+    if (!examId || !subjectId || saving || !dirty || !applicable) return
+    const invalid = students.findIndex(s => {
       const value = (draft[s.id] ?? '').trim()
-      return value && value.toUpperCase() !== 'AB' && (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) > maxMarks)
+      return (!value && !!saved[s.id]) || value && value.toUpperCase() !== 'AB' && (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) > maxMarks)
     })
-    if (invalid) { setToast(locale === 'ta' ? 'மதிப்பெண் வரம்பைச் சரிபார்க்கவும்.' : 'Enter marks within the subject maximum, or AB for absence.'); return }
+    if (invalid >= 0) {
+      focusRow(invalid)
+      setToast(locale === 'ta' ? 'செல்லுபடியான மதிப்பெண் அல்லது AB இடவும். சேமித்த மதிப்பெண்ணை அழிக்க முடியாது.' : 'Enter valid marks or AB. Saved marks cannot be blank.')
+      return
+    }
     setSaving(true)
-    const entries = students.filter(s => (draft[s.id] ?? '').trim() !== '').map((s) => {
+    const entries = students.filter(s => changes[s.id] !== undefined && (draft[s.id] ?? '').trim() !== '').map((s) => {
       const raw = (draft[s.id] ?? '').trim()
       const isAbsent = raw.toUpperCase() === 'AB'
       const n = Number(raw)
@@ -166,10 +174,11 @@ export default function ExamsPage() {
       }
     })
     try {
-      await repo.saveMarks(entries)
-      setDirty(false)
+      if (entries.length) await repo.saveMarks(entries)
+      setDraft({})
       setToast(`${t('common.saved')} · ${locale === 'ta' ? subject?.name_ta : subject?.name}`)
-      await load()
+      setLoading(true)
+      setRevision(n => n + 1)
     } catch (err) {
       console.error('[exams] save failed', err)
       setToast(t('common.error'))
@@ -178,26 +187,14 @@ export default function ExamsPage() {
     }
   }
 
-  function normalizeMarksInput(studentId: string) {
-    const raw = (draft[studentId] ?? '').trim()
-    if (!raw || raw.toUpperCase() === 'AB') return
-    const n = Number(raw)
-    if (Number.isNaN(n)) return
-    const clamped = String(Math.min(maxMarks, Math.max(0, n)))
-    if (clamped !== raw) {
-      setDraft((d) => ({ ...d, [studentId]: clamped }))
-      setToast(
-        locale === 'ta'
-          ? `மதிப்பெண் 0 முதல் ${maxMarks} வரை இருக்க வேண்டும்.`
-          : `Marks must be between 0 and ${maxMarks}.`,
-      )
-    }
-  }
-
+  if (failed) return <Empty title={t('common.error')} action={<Button onClick={() => window.location.reload()}>{t('common.retry')}</Button>} />
+  const selectedExam = exams.find(e => e.id === examId)
+  const absentCount = Object.values(draft).filter(v => v.trim().toUpperCase() === 'AB').length
+  const applicable = !!section && exams.some(e => e.id === examId && e.standards.includes(section.standard))
   return (
     <>
       <PageHeader
-        eyebrow={exams.find((e) => e.id === examId)?.name}
+        eyebrow={locale === 'ta' ? selectedExam?.name_ta : selectedExam?.name}
         title={t('exam.title')}
         description={
           locale === 'ta'
@@ -211,18 +208,18 @@ export default function ExamsPage() {
         <div className="grid gap-2.5 p-3.5 sm:grid-cols-3">
           <div>
             <label htmlFor="exam-picker" className="label mb-1.5 block">{t('exam.examination')}</label>
-            <Select id="exam-picker" value={examId} onChange={(e) => setExamId(e.target.value)}>
+            <Select id="exam-picker" value={examId} disabled={saving} onChange={(e) => choose(setExamId, e.target.value)}>
               {exams.map((e) => (
                 <option key={e.id} value={e.id}>
                   {locale === 'ta' ? e.name_ta : e.name}
-                  {!e.published ? ' (draft)' : ''}
+                  {!e.published ? locale === 'ta' ? ' (வரைவு)' : ' (draft)' : ''}
                 </option>
               ))}
             </Select>
           </div>
           <div>
             <label htmlFor="exam-section" className="label mb-1.5 block">{t('common.class')}</label>
-            <Select id="exam-section" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
+            <Select id="exam-section" value={sectionId} disabled={saving} onChange={(e) => choose(setSectionId, e.target.value)}>
               {sections.map((s) => (
                 <option key={s.id} value={s.id}>
                   {t('common.class')} {s.label}
@@ -232,7 +229,7 @@ export default function ExamsPage() {
           </div>
           <div>
             <label htmlFor="exam-subject" className="label mb-1.5 block">{t('exam.subject')}</label>
-            <Select id="exam-subject" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+            <Select id="exam-subject" value={subjectId} disabled={saving} onChange={(e) => choose(setSubjectId, e.target.value)}>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {locale === 'ta' ? s.name_ta : s.name}
@@ -248,29 +245,29 @@ export default function ExamsPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:col-span-2">
           <Stat
             label={t('exam.classAverage')}
-            value={stats.avg}
+            value={stats.entered ? stats.avg : '—'}
             tone={stats.avg >= 60 ? 'leaf' : stats.avg >= 45 ? 'clay' : 'danger'}
             sub={`${locale === 'ta' ? 'அதிகபட்சம்' : 'out of'} ${maxMarks}`}
             icon={<TrendingUp size={17} />}
           />
           <Stat
             label={t('exam.passPercent')}
-            value={`${stats.pass}%`}
+            value={stats.entered ? `${stats.pass}%` : '—'}
             tone={stats.pass >= 90 ? 'leaf' : stats.pass >= 70 ? 'clay' : 'danger'}
             sub={`${locale === 'ta' ? 'தேர்ச்சி மதிப்பெண்' : 'pass mark'} ${passMarks}`}
             icon={<BookOpenCheck size={17} />}
           />
           <Stat
             label={locale === 'ta' ? 'உயர்ந்த மதிப்பெண்' : 'Highest'}
-            value={stats.top}
+            value={stats.entered ? stats.top : '—'}
             tone="info"
-            sub={stats.top ? gradeFor((stats.top / maxMarks) * 100) : '—'}
+            sub={stats.entered ? gradeFor((stats.top / maxMarks) * 100) : '—'}
           />
           <Stat
             label={locale === 'ta' ? 'பதிவு செய்யப்பட்டது' : 'Entered'}
-            value={`${stats.entered}/${students.length}`}
+            value={`${stats.entered + absentCount}/${students.length}`}
             tone="neutral"
-            sub={t('common.students')}
+            sub={t('exam.absent') + ' · ' + absentCount}
           />
         </div>
 
@@ -304,9 +301,8 @@ export default function ExamsPage() {
       {/* ── Marks grid ──────────────────────────────────── */}
       <Card className="mt-4 overflow-hidden">
         <CardHeader
-          title={`${t('exam.enterMarks')} — ${
-            locale === 'ta' ? subject?.name_ta : subject?.name
-          }`}
+          className="flex-wrap"
+          title={[t('exam.enterMarks'), locale === 'ta' ? subject?.name_ta : subject?.name].filter(Boolean).join(' · ')}
           hint={`${t('common.class')} ${section?.label ?? ''} · ${t('exam.maxMarks')} ${maxMarks} · ${
             locale === 'ta' ? 'வரவில்லை என்றால் AB' : 'type AB if absent'
           }`}
@@ -317,7 +313,7 @@ export default function ExamsPage() {
                   {locale === 'ta' ? 'சேமிக்கப்படவில்லை' : 'Unsaved'}
                 </Badge>
               )}
-              <Button size="sm" onClick={save} loading={saving} disabled={loading || !dirty}>
+              <Button size="sm" onClick={save} loading={saving} disabled={loading || !dirty || !applicable || !subject}>
                 <Save size={14} aria-hidden />
                 {t('common.save')}
               </Button>
@@ -325,7 +321,7 @@ export default function ExamsPage() {
           }
         />
 
-        {loading ? (
+        {!applicable || !subject ? <Empty title={locale === 'ta' ? 'இந்த வகுப்புக்குப் பொருந்தும் தேர்வைத் தேர்ந்தெடுக்கவும்' : 'Choose an exam and subject for this class'} /> : loading ? (
           <div className="space-y-1.5 p-3">
             {Array.from({ length: 10 }).map((_, i) => (
               <Skeleton key={i} className="h-11" />
@@ -347,7 +343,7 @@ export default function ExamsPage() {
                 const raw = draft[s.id] ?? ''
                 const isAb = raw.toUpperCase() === 'AB'
                 const n = Number(raw)
-                const valid = raw !== '' && !isAb && !Number.isNaN(n)
+                const valid = /^\d+(\.\d{1,2})?$/.test(raw) && n <= maxMarks
                 const grade = valid ? gradeFor((n / maxMarks) * 100) : isAb ? 'AB' : '—'
                 const failed = valid && n < passMarks
 
@@ -369,16 +365,21 @@ export default function ExamsPage() {
                         }}
                         value={raw}
                         onChange={(e) => {
-                          setDirty(true)
-                          setDraft((d) => ({ ...d, [s.id]: e.target.value }))
+                          const value = e.target.value.trim()
+                          setDraft(d => {
+                            const next = { ...d }
+                            if (value.toUpperCase() === (saved[s.id] ?? '')) delete next[s.id]
+                            else next[s.id] = value
+                            return next
+                          })
                         }}
-                        onBlur={() => normalizeMarksInput(s.id)}
+                        disabled={saving}
                         onKeyDown={(e) => onMarkKeyDown(e, index)}
-                        inputMode="numeric"
-                        maxLength={3}
+                        inputMode="text" autoCapitalize="characters" autoComplete="off"
+                        maxLength={6}
                         placeholder="—"
-                        invalid={failed}
-                        aria-label={`${t('exam.marksObtained')} — ${s.name}`}
+                        invalid={!raw ? !!saved[s.id] : !isAb && !valid}
+                        aria-label={`${t('exam.marksObtained')} — ${locale === 'ta' ? s.name_ta : s.name}`}
                         className={`mx-auto h-9 w-20 text-center font-mono tabular ${
                           failed ? 'text-danger' : ''
                         }`}
@@ -392,14 +393,14 @@ export default function ExamsPage() {
                       )}
                     </Td>
                     <Td align="right">
-                      <Link
+                      {exams.find(e => e.id === examId)?.published ? <Link
                         href={`/report-card/${s.id}?exam=${examId}`}
                         title={t('exam.generateReportCard')}
-                        aria-label={`${t('exam.generateReportCard')} — ${s.name}`}
+                        aria-label={`${t('exam.generateReportCard')} — ${locale === 'ta' ? s.name_ta : s.name}`}
                         className="inline-flex h-9 w-9 items-center justify-center rounded-pill text-ink-3 ring-focus transition-colors hover:bg-surface-2 hover:text-forest"
                       >
                         <FileText size={15} aria-hidden />
-                      </Link>
+                      </Link> : '—'}
                     </Td>
                   </tr>
                 )
@@ -411,7 +412,7 @@ export default function ExamsPage() {
 
       {/* ── Exam schedule ───────────────────────────────── */}
       <Card className="mt-4 overflow-hidden">
-        <CardHeader icon={<CalendarDays size={15} />} title={t('dash.upcomingExams')} />
+        <CardHeader icon={<CalendarDays size={15} />} title={locale === 'ta' ? 'தேர்வு அட்டவணை' : 'Exam schedule'} />
         <div className="divide-y divide-line">
           {exams.map((e) => (
             <div key={e.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">

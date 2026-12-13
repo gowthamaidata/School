@@ -25,15 +25,16 @@ export function formatNumber(n: number): string {
 }
 
 export function formatDate(iso: string, style: 'short' | 'long' | 'day' = 'short'): string {
+  const locale = typeof document !== 'undefined' && document.documentElement.lang === 'ta' ? 'ta-IN' : 'en-IN'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   if (style === 'long') {
-    return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' })
+    return d.toLocaleDateString(locale, { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' })
   }
   if (style === 'day') {
-    return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' })
+    return d.toLocaleDateString(locale, { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' })
   }
-  return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
+  return d.toLocaleDateString(locale, { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
 }
 
 const schoolDate = new Intl.DateTimeFormat('en-CA', {
