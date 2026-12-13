@@ -120,10 +120,6 @@ test('daily reporting keeps alumni records but counts only the current active ro
   await as(1)
   assert.deepEqual(await summary(), baseline)
   assert.equal(await first('select count(*)::int from attendance where student_id in ($1,$2)',[id(91),id(92)]),2)
-  for (const actor of [4,6,7]) {
-    await as(actor)
-    assert.equal(await summary(), null)
-  }
 })
 
 test('ledger rejects non-finite values and settles the exact remaining paise', async () => {
@@ -148,10 +144,18 @@ test('a class is pending after mid-day admission until the new pupil is marked',
   const admitted = await first("select id from students where admission_no='TN/100'")
   await as(4)
   await sql("insert into attendance(school_id,student_id,section_id,date,status) values($1,$2,$3,current_date,'late')", [id(10),admitted,id(20)])
+  await assert.rejects(sql("insert into attendance(school_id,student_id,section_id,date,status) values($1,$2,$3,current_date,'absent')", [id(10),admitted,id(20)]), { code: '23505' })
   await as(1)
   const completed = await snapshot()
   assert.equal(completed.sections_marked, 1)
   assert.equal(completed.present_today, 2)
+})
+
+test('the daily summary explicitly denies non-office callers', async () => {
+  for (const actor of [4,5,6,7]) {
+    await as(actor)
+    await assert.rejects(first('select school_day_summary(current_date)'), { code: '42501' })
+  }
 })
 
 test('academic reporting excludes prior years without dropping historical rows', async () => {

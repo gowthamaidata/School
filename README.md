@@ -1,4 +1,4 @@
-# Palli School Management
+# Palli 2.0 School Management
 
 Palli is a bilingual school management demonstration for Tamil Nadu. A correspondent can review collections, an office administrator can admit a pupil and record an instalment, a class teacher can maintain the register, and a family can follow homework and leave decisions. The public deployment uses fictional records.
 
@@ -31,7 +31,7 @@ Open localhost on port 3000. Demo mode is the default. Choose Principal, Corresp
 
 The app uses Next.js, TypeScript and Postgres via Supabase. In database mode, sign-in uses the identity provider, protected page requests check the active school profile, and Postgres applies tenant and role policies. Fee collection, admission and leave review run as transactions with audit events. Student accounts are linked to a pupil and see their own academic portal. The public demo intentionally distributes synthetic fixtures to the browser.
 
-See [database setup](docs/SUPABASE.md), [deployment](docs/DEPLOY.md) and [branding](docs/CUSTOMISE.md). Use a separate private staging project before handling institutional records.
+See the [Palli 2.0 release guide](docs/PALLI-2.md), [database setup](docs/SUPABASE.md), [deployment](docs/DEPLOY.md) and [branding](docs/CUSTOMISE.md). Use a separate private staging project before handling institutional records.
 
 ## Verification
 
@@ -43,6 +43,8 @@ npm run build
 ```
 
 The Node test suite executes migrations and synthetic cross-school workflows against embedded PostgreSQL. For the browser suite, install Python Playwright and Chromium in the test environment, build the application, then run `python tests/browser_smoke.py`. Set `CHROMIUM_PATH` for a custom browser executable. Optional `PALLI_AXE` points to a local axe-core script and `PALLI_SCREEN_DIR` captures screenshots. These test tools are development dependencies only.
+
+For the extended regression suite, start the local production build in demo mode with `npm run start` and run `python tests/browser.py` in another terminal. It uses fictional data in temporary browser contexts. It checks corrections, mid-day admissions, print visibility, balances, class exports, guardian selection and saved preferences. See the [workflow checklist](docs/PALLI-2.md).
 
 ## Institutional deployment
 

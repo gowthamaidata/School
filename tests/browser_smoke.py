@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import time
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -17,6 +18,8 @@ opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def exercise(page):
+    # A Sunday in the demo calendar gives the teacher a blank register.
+    page.clock.set_fixed_time(datetime(2026, 12, 13, 5, tzinfo=timezone.utc))
     counts = []
     page.on("pageerror", lambda error: counts.append(str(error)))
     page.set_default_timeout(10000)
@@ -59,13 +62,15 @@ def exercise(page):
     login("Teacher")
     route("/leave")
     button("Approve").click()
+    button("Confirm").click()
     expect(page.get_by_text("No requests in this view")).to_be_visible()
     route("/attendance")
     expect(page.get_by_text("Approved leave", exact=True)).to_be_visible()
-    page.get_by_role("radio", name=re.compile("^Absent")).first.click()
+    page.get_by_role("button", name=re.compile("^Absent —")).first.click()
     if button("Mark the rest present").first.is_visible():
         button("Mark the rest present").first.click()
-    page.locator("button:visible").filter(has_text="Submit attendance").first.click()
+    button("Review attendance").click()
+    button("Submit attendance").click()
     expect(page.get_by_text(re.compile("Attendance submitted")).last).to_be_visible()
     route("/homework")
     page.get_by_label("Title", exact=True).fill("Measure a classroom")
@@ -85,8 +90,9 @@ def exercise(page):
     route("/students")
     button("Admit student").click()
     dialog = page.get_by_role("dialog")
+    dialog.locator('select[name="section"]').select_option(index=1)
     for name,value in {"admission":"TNTEST001","pupil":"Sample Learner","birth_date":"2015-01-01",
-                       "guardian":"Sample Guardian","phone":"0000000000"}.items():
+                       "guardian":"Sample Guardian","phone":"9000000000"}.items():
         dialog.locator('[name="' + name + '"]').fill(value)
     dialog.get_by_role("button", name="Save admission").click()
     expect(page.get_by_role("heading", name="Sample Learner")).to_be_visible()
@@ -104,6 +110,7 @@ def exercise(page):
     login("Correspondent")
     route("/accounts")
     page.get_by_role("button", name="Request reset").first.click()
+    button("Confirm").click()
     expect(page.get_by_text("Demo reset preview. No email was sent.")).to_be_visible()
     logout()
     login("Principal")

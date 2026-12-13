@@ -37,7 +37,12 @@ grant select on public.attendance_summary to authenticated;
 -- Restrict attendance metrics to the current roll. Keep all term invoices
 -- even if a pupil leaves, to preserve the school's financial totals.
 create or replace function public.school_day_summary(school_day date) returns jsonb
-language sql stable security invoker set search_path = pg_catalog, public as $$
+language plpgsql stable security invoker set search_path = pg_catalog, public as $$
+begin
+  if is_office() is not true then
+    raise insufficient_privilege using message = 'Office access required';
+  end if;
+  return (
   with current_sections as (
     select sec.id from public.sections sec join public.schools s on s.id=sec.school_id
     where sec.academic_year=s.academic_year and s.id=current_school_id()
@@ -66,6 +71,7 @@ language sql stable security invoker set search_path = pg_catalog, public as $$
     'fees_collected',f.paid,'fees_target',f.due,'fees_outstanding',f.due-f.paid,'defaulter_count',f.pending,
     'collection_pct',coalesce(round(100.0*f.paid/nullif(f.due,0),1),0),
     'low_attendance_count',(select count(*) from attendance_summary where percentage<75 and student_id in (select id from roll)))
-  from attendance_today a, fees f where is_office()
+  from attendance_today a, fees f);
+end;
 $$;
 commit;

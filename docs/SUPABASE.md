@@ -19,7 +19,7 @@ alter table public.fee_payments validate constraint valid_payment_values;
 
 Confirm that section and school academic year labels match exactly. The attendance view includes the current academic year, since registers do not store term boundaries. Daily percentages use recorded pupils only, with late arrivals counted as present. A class is marked once its entire active roster has an entry. Current-term balances still include invoices for pupils who left. The monthly trend reflects ledger payments, so historical balances imported without receipts will not appear in it.
 
-Verify a new admission to an already marked class reopens that register, check each linked child's portal separately, and compare unpaid totals with the school ledger. The previous app can use the updated reporting API if a web rollback is needed. A database rollback requires the rehearsed backup and reconciliation of any later writes.
+Verify a new admission to an already marked class reopens that register, check each linked child's portal separately, and compare unpaid totals with the school ledger. Only office roles may request the daily summary. Other authenticated roles now receive the explicit PostgreSQL permission error 42501. The previous app can use the updated reporting API if a web rollback is needed. A database rollback requires the rehearsed backup and reconciliation of any later writes.
 
 ## Identity and recovery
 

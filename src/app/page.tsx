@@ -20,7 +20,7 @@ import {
   School,
   UsersRound,
 } from 'lucide-react'
-import { useDemoUsers, useSession, homeRouteFor } from '@/lib/auth/session'
+import { DemoRetry, useDemoUsers, useSession, homeRouteFor } from '@/lib/auth/session'
 import { usePrefs } from '@/lib/i18n/provider'
 import { IS_DEMO, SCHOOL } from '@/lib/data/repository'
 import { SchoolLogin } from '@/components/school-login'
@@ -54,7 +54,7 @@ const roles = {
 export default function SignInPage() {
   const { t, locale, setLocale, theme, setTheme, motion, setMotion } = usePrefs()
   const { user, loading, signIn } = useSession()
-  const { users, loading: demoLoading } = useDemoUsers()
+  const { users, loading: demoLoading, failed } = useDemoUsers()
   const router = useRouter()
   const ta = locale === 'ta'
   useEffect(() => {
@@ -136,32 +136,36 @@ export default function SignInPage() {
                   ? 'உங்கள் பொறுப்பைத் தேர்ந்தெடுத்து பள்ளியைச் சுற்றிப் பாருங்கள்.'
                   : 'Select a role to explore a day at school.'}
               </p>
-              <div className="role-grid">
-                {demoLoading &&
-                  Array.from({ length: 6 }, (_, i) => (
-                    <Skeleton key={i} className="h-20 min-[621px]:h-[9.5rem]" />
-                  ))}
-                {users.map((person) => {
-                  const { icon: Icon, en, ta: tamil } = roles[person.role]
-                  return (
-                    <button
-                      type="button"
-                      key={person.id}
-                      onClick={() => signIn(person)}
-                      data-role={person.role}
-                    >
-                      <span className="role-icon">
-                        <Icon size={23} strokeWidth={1.8} />
-                      </span>
-                      <span>
-                        <strong>{t(`role.${person.role}`)}</strong>
-                        <span className="role-detail">{ta ? tamil : en}</span>
-                      </span>
-                      <ArrowRight className="role-arrow" size={18} />
-                    </button>
-                  )
-                })}
-              </div>
+              {failed ? (
+                <DemoRetry />
+              ) : (
+                <div className="role-grid">
+                  {demoLoading &&
+                    Array.from({ length: 6 }, (_, i) => (
+                      <Skeleton key={i} className="h-20 min-[621px]:h-[9.5rem]" />
+                    ))}
+                  {users.map((person) => {
+                    const { icon: Icon, en, ta: tamil } = roles[person.role]
+                    return (
+                      <button
+                        type="button"
+                        key={person.id}
+                        onClick={() => signIn(person)}
+                        data-role={person.role}
+                      >
+                        <span className="role-icon">
+                          <Icon size={23} strokeWidth={1.8} />
+                        </span>
+                        <span>
+                          <strong>{t(`role.${person.role}`)}</strong>
+                          <span className="role-detail">{ta ? tamil : en}</span>
+                        </span>
+                        <ArrowRight className="role-arrow" size={18} />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               <p className="text-sm text-ink-3">
                 {ta
                   ? 'இவை மாதிரிப் பதிவுகள். உண்மையான மாணவர் தகவல்களை உள்ளிட வேண்டாம்.'

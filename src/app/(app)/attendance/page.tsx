@@ -69,7 +69,8 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
   const [marks, setMarks] = useState<Marks>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const alreadyMarked = students.length > 0 && students.every(s => !!original[s.id])
+  const savedCount = Object.keys(original).length
+  const hasSavedMarks = savedCount > 0
   const [toast, setToast] = useState<{ msg: string; tone?: 'forest' | 'danger' } | null>(null)
   const [approvedLeave, setApprovedLeave] = useState<string[]>([])
   const [online, setOnline] = useState(true)
@@ -210,9 +211,9 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
 
   const changed = students.filter(s => marks[s.id] !== original[s.id])
   const dirty = changed.length > 0
-  const saved = alreadyMarked && !dirty
+  const saved = complete && hasSavedMarks && !dirty
   const reviewRows = students.filter(s =>
-    (alreadyMarked ? marks[s.id] !== original[s.id] : marks[s.id] !== 'present') || approvedLeave.includes(s.id))
+    (hasSavedMarks ? marks[s.id] !== original[s.id] : marks[s.id] !== 'present') || approvedLeave.includes(s.id))
   const reviewLabel = ta ? 'சரிபார்க்கவும்' : 'Review attendance'
   const discard = useUnsaved(dirty, locale)
   async function submit() {
@@ -333,7 +334,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
             {dirty && (
               <Button variant="ghost" size="sm" disabled={saving} onClick={() => { if (window.confirm(discard)) resetMarks() }}>
                 <RotateCcw size={14} aria-hidden />
-                {alreadyMarked ? ta ? 'மாற்றங்களை ரத்துசெய்' : 'Undo changes' : t('att.clearMarks')}
+                {hasSavedMarks ? ta ? 'மாற்றங்களை ரத்துசெய்' : 'Undo changes' : t('att.clearMarks')}
               </Button>
             )}
           </div>
@@ -360,6 +361,11 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
           </div>
         </div>
 
+        {hasSavedMarks && savedCount < students.length && (
+          <p className="border-t border-line bg-forest-dim px-4 py-2.5 text-sm text-forest-ink">
+            {ta ? 'ஏற்கெனவே சேமித்தவை' : 'Previously saved'} · {savedCount}/{students.length}
+          </p>
+        )}
         {saved && (
           <div className="flex flex-wrap items-center gap-2 border-t border-line bg-leaf-dim px-4 py-2.5 text-xs font-medium text-leaf-ink">
             <Check size={14} className="animate-bounce-check" aria-hidden />
@@ -487,7 +493,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
         <div className="no-print fixed inset-x-0 bottom-[var(--tabbar)] z-20 border-t border-line bg-surface px-4 py-3 shadow-lift lg:bottom-0 lg:left-[var(--rail-width,16rem)] lg:px-8">
           <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-ink" role="status">
-              {complete ? alreadyMarked ? (ta ? 'திருத்தங்கள்' : 'Corrections') + ' · ' + changed.length : t('att.readyToSubmit') : remaining + ' ' + t('att.remaining')}
+              {complete ? hasSavedMarks ? (ta ? 'திருத்தங்கள்' : 'Corrections') + ' · ' + changed.length : t('att.readyToSubmit') : remaining + ' ' + t('att.remaining')}
             </span>
             {complete ? <Button onClick={() => setReview(true)} loading={saving}>{reviewLabel}</Button>
               : <Button variant="outline" onClick={counts.done ? markRestPresent : () => setConfirmAllOpen(true)}>{t(counts.done ? 'att.markRestPresent' : 'att.markAllPresent')}</Button>}
@@ -500,7 +506,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
         description={t('common.class') + ' ' + section?.label + ' · ' + formatDate(date, 'long')}
         footer={<>
           <Button variant="ghost" onClick={() => setReview(false)}>{t('common.cancel')}</Button>
-          <Button onClick={submit} loading={saving}>{alreadyMarked ? ta ? 'திருத்தங்களைச் சேமி' : 'Save corrections' : t('att.submitAttendance')}</Button>
+          <Button onClick={submit} loading={saving}>{hasSavedMarks ? ta ? 'திருத்தங்களைச் சேமி' : 'Save corrections' : t('att.submitAttendance')}</Button>
         </>}>
         <div className="flex flex-wrap gap-2">
           {STATUSES.map(x => <Badge key={x.value}>{t(x.labelKey)} · {counts[x.value]}</Badge>)}

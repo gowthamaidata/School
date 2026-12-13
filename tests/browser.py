@@ -78,7 +78,7 @@ def finance(p):
         filters = p.locator('main select')
         expect(filters.first).to_be_visible()
         assert min(filters.nth(i).bounding_box()['width'] for i in (0, 1)) >= 128
-        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        p.wait_for_function('document.documentElement.scrollWidth <= innerWidth', timeout=2000)
     p.set_viewport_size(dict(width=1440, height=900))
     pay = button(p, 'Record payment')
     identifier = re.search(r'TN\d+', pay.locator('xpath=ancestor::tr').inner_text()).group()
@@ -134,6 +134,16 @@ def admission(p):
     expect(p.get_by_role('option', name=re.compile('Naveen'))).to_be_visible()
     search.press('Enter')
     expect(p.locator('main')).to_contain_text('TN200001')
+    button(p, 'Sign out').click()
+    p.get_by_text('Principal', exact=True).first.click()
+    p.wait_for_url('**/dashboard')
+    nav(p, 'attendance')
+    expect(p.locator('main')).to_contain_text('Previously saved')
+    button(p, 'Mark the rest present').click()
+    button(p, 'Review attendance').click()
+    expect(p.get_by_role('dialog')).to_contain_text('Demo Pupil')
+    button(p, 'Save corrections').click()
+    expect(p.get_by_text(re.compile('Attendance submitted'))).to_be_visible()
 
 
 def teaching(p):
@@ -220,6 +230,13 @@ def run(p, role):
         p.wait_for_url('**/parent')
         expect(p.locator('main')).to_contain_text('Naveen')
     else:
+        child = p.get_by_role('combobox', name='Select child')
+        child.select_option(index=1)
+        expect(p.get_by_role('heading', name='Thamarai D')).to_be_visible()
+        p.reload()
+        expect(p.get_by_role('heading', name='Thamarai D')).to_be_visible()
+        child.select_option(index=0)
+        expect(p.get_by_role('heading', name='Naveen S')).to_be_visible()
         p.get_by_text('View report card', exact=True).first.click()
         p.wait_for_url('**/report-card/**')
         expect(p.locator('main')).to_contain_text('Naveen')
