@@ -167,15 +167,15 @@
   padding: clamp(16px, 1.42vw, 24px);
   box-shadow: 0 3px 6px #0f294406;
   transition:
-    transform 0.22s,
-    box-shadow 0.22s,
-    border-color 0.22s;
+    translate var(--quick) var(--ease-out),
+    scale var(--quick) var(--ease-out),
+    box-shadow var(--quick),
+    border-color var(--quick);
 }
 .role-grid button:hover,
 .role-grid button:focus-visible {
   border-color: rgb(var(--forest));
   box-shadow: 0 7px 20px #0f294410;
-  transform: translateY(-2px);
 }
 .role-icon {
   display: grid;
@@ -223,11 +223,7 @@
   top: 24px;
   right: 20px;
   color: rgb(var(--ink-3));
-  transition: transform 0.2s;
-}
-.role-grid button:hover .role-arrow {
-  transform: translateX(4px);
-  color: rgb(var(--forest));
+  transition: transform var(--quick) var(--ease-out);
 }
 :lang(ta) :is(.academy h1, .entry h2, .mode, .role-grid strong) {
   font-family: var(--font-tamil);
@@ -379,11 +375,6 @@
   }
   .tools {
     right: 4%;
-  }
-}
-@media (prefers-reduced-motion: no-preference) and (min-width: 621px) {
-  .workspaces {
-    animation: enter-page 0.32s var(--ease-out);
   }
 }
 @media (max-width: 620px) {

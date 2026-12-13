@@ -304,7 +304,7 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
 
       <section
         aria-label={t('dash.title')}
-        className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-card xl:grid-cols-4"
+        className="overview-metrics grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-card xl:grid-cols-4"
       >
         {(principal
           ? metrics
@@ -346,7 +346,7 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
               <ArrowUpRight
                 size={16}
                 aria-hidden
-                className="hidden sm:block shrink-0 transition-transform group-hover:translate-x-0.5"
+                className="metric-arrow hidden sm:block shrink-0"
               />
             </span>
             <strong className="tabular relative break-words text-base min-[390px]:text-lg font-semibold tracking-tight sm:text-2xl">
@@ -453,7 +453,7 @@ function ClassRegister({ classes: initial, editable }: { classes: ClassAttendanc
               : marked + '/' + classes.length + ' ' + t('dash.marked')
         }
         action={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-[19rem] max-w-full flex-wrap gap-2">
             <Select
               className="w-auto flex-1"
               aria-label={t('common.date')}

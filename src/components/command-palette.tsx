@@ -1,6 +1,8 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
+import { motion, useIsPresent } from 'motion/react'
+import { surface, exit, instant, useMovement } from './movement'
 import { useRouter } from 'next/navigation'
 import { CornerDownLeft, Search, User, X } from 'lucide-react'
 
@@ -31,15 +33,19 @@ export interface CommandItem {
  */
 export function CommandPalette({
   onClose,
+  keyboard,
   commands,
   canSeeStudents,
   placeholder = 'Search or jump to…',
 }: {
   onClose: () => void
+  keyboard: boolean
   commands: CommandItem[]
   canSeeStudents: boolean
   placeholder?: string
 }) {
+  const enabled = useMovement() && !keyboard
+  const present = useIsPresent()
   const { user } = useSession()
   const { locale, t } = usePrefs()
   const router = useRouter()
@@ -143,10 +149,15 @@ export function CommandPalette({
   let index = -1
 
   return (
-    <dialog ref={dialogRef}
+    <motion.dialog ref={dialogRef}
+      initial={enabled ? { y: -8, scale: 0.987, opacity: 0 } : false}
+      animate={{ y: 0, scale: 1, opacity: 1 }}
+      transition={enabled ? { ...surface, opacity: exit } : instant}
+      exit={{ y: -5, opacity: 0, transition: enabled ? exit : instant }}
+      data-leaving={!present || undefined} data-keyboard={keyboard || undefined}
       aria-label={placeholder}
-      className="command-dialog animate-pop-in rounded-2xl border border-line bg-surface text-ink shadow-pop"
-      onCancel={onClose}
+      className="command-dialog rounded-2xl border border-line bg-surface text-ink shadow-pop"
+      onCancel={event => { event.preventDefault(); onClose() }}
       onClick={e => {
         if (e.target !== e.currentTarget) return
         const box = e.currentTarget.getBoundingClientRect()
@@ -225,23 +236,28 @@ export function CommandPalette({
             ))
           )}
         </div>
-    </dialog>
+    </motion.dialog>
   )
 }
 
 /** Registers the ⌘K / Ctrl-K shortcut and returns palette open state. */
 export function useCommandPalette() {
   const [open, setOpen] = useState(false)
+  const [keyboard, setKeyboard] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         if (document.querySelector('[data-school-dialog], .rail-drawer[open]')) return
         e.preventDefault()
+        setKeyboard(true)
         setOpen((v) => !v)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  return { open, setOpen }
+  return { open, keyboard, setOpen: (next: boolean) => {
+    if (next) setKeyboard(false)
+    setOpen(next)
+  } }
 }

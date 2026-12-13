@@ -1,6 +1,8 @@
 'use client'
 
 import React from 'react'
+import { AnimatePresence, motion, useDragControls, useIsPresent } from 'motion/react'
+import { Highlight, ViewportLayer, surface, exit, instant, useMovement } from '../movement'
 import { usePrefs } from '@/lib/i18n/provider'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
@@ -12,7 +14,7 @@ import { cn } from '@/lib/utils'
    · geometry is graded — `pill` for chips/toggles/icon buttons,
      `md` for inputs and rows, `lg` for cards, `xl` for panels
    · colour carries meaning; tone names map to semantics, not hues
-   · motion is 150–350ms on the `soft` curve, transform/opacity only
+   · motion follows docs/MOTION.md
    · every interactive element has a visible focus ring and a label
    ══════════════════════════════════════════════════════════ */
 
@@ -41,7 +43,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={cn(
         'relative inline-flex select-none items-center justify-center gap-2 rounded-md font-semibold',
-        'ring-focus transition-all duration-200 ease-soft active:scale-[0.97]',
+        'ring-focus motion-control',
         'disabled:pointer-events-none disabled:opacity-45',
         size === 'sm' && 'min-h-9 py-1 px-3.5 text-[13px]',
         size === 'md' && 'min-h-11 py-2 px-5 text-sm',
@@ -85,7 +87,7 @@ export function IconButton({
       aria-label={label}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-pill text-ink-3 ring-focus',
-        'transition-colors duration-150 hover:bg-surface-2',
+        'motion-control hover:bg-surface-2',
         tone === 'neutral' ? 'hover:text-ink' : 'hover:text-danger',
         size === 'sm' ? 'h-8 w-8' : 'h-9 w-9',
         className,
@@ -285,7 +287,7 @@ export function Progress({
     >
       <div
         className={cn(
-          'h-full rounded-pill transition-[width] duration-700 ease-soft',
+          'h-full rounded-pill progress-fill',
           tone === 'forest' && 'bg-forest',
           tone === 'leaf' && 'bg-leaf',
           tone === 'clay' && 'bg-clay',
@@ -293,7 +295,7 @@ export function Progress({
           tone === 'info' && 'bg-info',
           tone === 'neutral' && 'bg-ink-3',
         )}
-        style={{ width: `${clamped}%` }}
+        style={{ transform: `scaleX(${clamped / 100})` }}
       />
     </div>
   )
@@ -301,7 +303,7 @@ export function Progress({
 
 /* ── Form controls ──────────────────────────────────────── */
 const fieldBase =
-  'w-full rounded-md border border-line bg-surface text-sm text-ink ring-focus-tight transition-all duration-150 ' +
+  'w-full rounded-md border border-line bg-surface text-sm text-ink ring-focus-tight transition-colors duration-150 ' +
   'placeholder:text-ink-3 disabled:cursor-not-allowed disabled:opacity-50 ' +
   'focus-visible:border-forest/50 focus-visible:shadow-glow'
 
@@ -473,6 +475,7 @@ export function Segmented<T extends string>({
   className?: string
   label?: string
 }) {
+  const scope = React.useId()
   return (
     <div
       role="tablist"
@@ -493,13 +496,14 @@ export function Segmented<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-pill font-semibold ring-focus-tight transition-all duration-200 ease-soft',
+              'relative isolate inline-flex items-center gap-1.5 rounded-pill font-semibold ring-focus-tight transition-colors',
               size === 'sm' ? 'h-7 px-3' : 'min-h-9 py-1 px-3.5',
               active
-                ? 'bg-surface text-ink shadow-card'
+                ? 'text-ink'
                 : 'text-ink-3 hover:text-ink',
             )}
           >
+            {active && <Highlight id={scope} className="bg-surface shadow-card" />}
             {o.label}
             {typeof o.count === 'number' && (
               <span className="tabular text-2xs text-ink-3">
@@ -692,7 +696,7 @@ export function Empty({
   return (
     <div
       className={cn(
-        'flex animate-fade-up flex-col items-center justify-center px-6 py-14 text-center',
+        'flex flex-col items-center justify-center px-6 py-14 text-center',
         className,
       )}
     >
@@ -755,7 +759,7 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        'mb-5 flex animate-fade-up flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-6',
+        'mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-6',
         className,
       )}
     >
@@ -791,45 +795,47 @@ export function Toast({
   }, [onDismiss])
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={cn(
-        'fixed inset-x-4 bottom-[calc(var(--tabbar)+0.75rem)] z-50 mx-auto flex max-w-md animate-slide-up items-center gap-3',
-        'rounded-pill py-3 pl-4 pr-3 text-sm font-medium shadow-pop lg:inset-x-auto lg:bottom-6 lg:left-1/2 lg:-translate-x-1/2',
-        tone === 'danger' ? 'bg-danger text-white' : 'bg-ink text-paper',
-      )}
-    >
-      <span
+    <ViewportLayer>
+      <div
+        role="status"
+        aria-live="polite"
         className={cn(
-          'flex h-6 w-6 shrink-0 items-center justify-center rounded-pill',
-          tone === 'danger' ? 'bg-white/20' : 'bg-white/15',
+          'fixed inset-x-4 bottom-[calc(var(--tabbar)+0.75rem)] z-50 mx-auto flex max-w-md toast-in items-center gap-3',
+          'rounded-pill py-3 pl-4 pr-3 text-sm font-medium shadow-pop lg:inset-x-auto lg:bottom-6 lg:left-1/2 lg:-translate-x-1/2',
+          tone === 'danger' ? 'bg-danger text-white' : 'bg-ink text-paper',
         )}
-        aria-hidden
       >
-        {tone === 'danger' ? (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-            <path d="M12 7v6M12 16.5v.01" />
-          </svg>
-        ) : (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="animate-bounce-check">
-            <path d="M4 12.5l5 5L20 6.5" />
-          </svg>
-        )}
-      </span>
-      <span className="min-w-0 flex-1 leading-snug">{message}</span>
-      {onDismiss && (
-        <button
-          onClick={onDismiss}
-          aria-label={t('common.close')}
-          className="shrink-0 rounded-pill p-1.5 opacity-70 ring-focus-tight transition-opacity hover:opacity-100"
+        <span
+          className={cn(
+            'flex h-6 w-6 shrink-0 items-center justify-center rounded-pill',
+            tone === 'danger' ? 'bg-white/20' : 'bg-white/15',
+          )}
+          aria-hidden
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-            <path d="M18 6L6 18M6 6l12 12" />
-          </svg>
-        </button>
-      )}
-    </div>
+          {tone === 'danger' ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M12 7v6M12 16.5v.01" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="confirm-mark">
+              <path d="M4 12.5l5 5L20 6.5" />
+            </svg>
+          )}
+        </span>
+        <span className="min-w-0 flex-1 leading-snug">{message}</span>
+        {onDismiss && (
+          <button
+            onClick={onDismiss}
+            aria-label={t('common.close')}
+            className="shrink-0 rounded-pill p-1.5 opacity-70 ring-focus-tight transition-opacity hover:opacity-100"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        )}
+      </div>
+    </ViewportLayer>
   )
 }
 
@@ -837,6 +843,14 @@ export function Toast({
    A bottom sheet on phones, a centred dialog from `sm` up. Focus is
    trapped, Escape closes, the page behind cannot scroll, and focus
    returns to whatever opened it. */
+const sheetQuery = '(max-width: 639px)'
+const isSheet = () => matchMedia(sheetQuery).matches
+function watchSheetSize(refresh: () => void) {
+  const query = matchMedia(sheetQuery)
+  query.addEventListener('change', refresh)
+  return () => query.removeEventListener('change', refresh)
+}
+
 export function Modal({
   open,
   onClose,
@@ -855,13 +869,16 @@ export function Modal({
   wide?: boolean
 }) {
   const { t } = usePrefs()
+  const enabled = useMovement()
+  const sheet = React.useSyncExternalStore(watchSheetSize, isSheet, () => false)
+  const drag = useDragControls()
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const lastFocusedRef = React.useRef<HTMLElement | null>(null)
   const titleId = React.useId()
   const closeRef = React.useRef(onClose)
   React.useEffect(() => { closeRef.current = onClose }, [onClose])
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!open) return
     lastFocusedRef.current = document.activeElement as HTMLElement | null
 
@@ -911,51 +928,79 @@ export function Modal({
     }
   }, [open])
 
-  if (!open || typeof document === 'undefined') return null
+  if (typeof document === 'undefined') return null
+  const from = sheet ? { y: '100%', opacity: 1, scale: 1 } : { y: 10, opacity: 0, scale: 0.982 }
 
   return createPortal(
-    <div data-school-dialog className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-      <div
-        className="absolute inset-0 animate-fade-in bg-ink/35 backdrop-blur-xs"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={cn(
-          'thin-scroll relative z-10 flex max-h-[88vh] w-full animate-pop-in flex-col overflow-hidden',
-          'rounded-t-2xl border border-line bg-surface shadow-pop sm:rounded-2xl',
-          wide ? 'sm:max-w-2xl' : 'sm:max-w-md',
-        )}
-      >
-        {/* Grab handle — signals the sheet is dismissable on touch. */}
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-pill bg-line-strong sm:hidden" aria-hidden />
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3.5">
-          <div className="min-w-0">
-            <h2 id={titleId} className="font-display text-lg font-semibold text-ink">
-              {title}
-            </h2>
-            {description && <p className="mt-0.5 text-xs text-ink-3">{description}</p>}
+    <AnimatePresence>
+      {open && <DialogLayer key="panel">
+        <motion.div
+          initial={enabled ? { opacity: 0 } : false} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          transition={enabled ? exit : instant}
+          className="absolute inset-0 bg-ink/35"
+          onClick={onClose}
+          aria-hidden
+        />
+        <motion.div
+          initial={enabled ? from : false} animate={{ y: 0, opacity: 1, scale: 1 }}
+          exit={{ ...from, transition: enabled ? exit : instant }}
+          transition={enabled ? { ...surface, opacity: exit } : instant}
+          drag={sheet && enabled ? 'y' : false} dragControls={drag} dragListener={false}
+          dragConstraints={{ top: 0 }} dragElastic={{ top: 0.05 }} dragMomentum={false}
+          dragSnapToOrigin dragTransition={{ bounceStiffness: surface.stiffness, bounceDamping: surface.damping }}
+          onDragEnd={(_, { offset, velocity }) => {
+            const height = dialogRef.current?.offsetHeight ?? 400
+            if (offset.y > height * 0.4 || (offset.y > 12 && velocity.y > 520)) onClose()
+          }}
+          ref={dialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          className={cn(
+            'thin-scroll relative z-10 flex max-h-[88vh] w-full flex-col overflow-hidden',
+            'rounded-t-2xl border border-line bg-surface shadow-pop sm:rounded-2xl',
+            wide ? 'sm:max-w-2xl' : 'sm:max-w-md',
+          )}
+        >
+          {/* Grab handle — signals the sheet is dismissable on touch. */}
+          {enabled && sheet && <div aria-hidden data-grip className="flex h-7 shrink-0 touch-none items-center justify-center"
+            onPointerDown={event => drag.start(event)}>
+            <span className="h-1 w-10 rounded-pill bg-line-strong" />
+          </div>}
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3.5">
+            <div className="min-w-0">
+              <h2 id={titleId} className="font-display text-lg font-semibold text-ink">
+                {title}
+              </h2>
+              {description && <p className="mt-0.5 text-xs text-ink-3">{description}</p>}
+            </div>
+            <IconButton label={t('common.close')} size="sm" onClick={onClose} className="-mr-1.5">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+            </IconButton>
           </div>
-          <IconButton label={t('common.close')} size="sm" onClick={onClose} className="-mr-1.5">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M18 6L6 18M6 6l12 12" />
-            </svg>
-          </IconButton>
-        </div>
-        <div className="thin-scroll min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
-        {footer && (
-          <div className="flex shrink-0 justify-end gap-2 border-t border-line bg-surface-2/50 px-5 py-3.5 pb-safe">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
+          <div className="thin-scroll min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+          {footer && (
+            <div className="flex shrink-0 justify-end gap-2 border-t border-line bg-surface-2/50 px-5 py-3.5 pb-safe">
+              {footer}
+            </div>
+          )}
+        </motion.div>
+      </DialogLayer>}
+    </AnimatePresence>,
     document.body,
+  )
+}
+
+function DialogLayer({ children }: { children: React.ReactNode }) {
+  const present = useIsPresent()
+  return (
+    <div data-school-dialog inert={!present} aria-hidden={!present || undefined}
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+      {children}
+    </div>
   )
 }
 
@@ -1076,7 +1121,7 @@ export function ProgressRing({
         fill="none"
         strokeWidth={stroke}
         strokeLinecap="round"
-        className={cn('transition-[stroke-dashoffset] duration-1000 ease-soft', strokeClass)}
+        className={cn('progress-ring', strokeClass)}
         style={{
           strokeDasharray: c,
           strokeDashoffset: offset,

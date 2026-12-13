@@ -1,6 +1,8 @@
 'use client'
 
 import './app-shell.css'
+import { AnimatePresence, motion, MotionConfig, useIsPresent } from 'motion/react'
+import { Highlight, ViewportContext, useMovement, selection, surface, instant, exit } from './movement'
 import { Brand } from '@/components/brand'
 import { useSchoolData } from '@/components/school-workspace'
 
@@ -96,6 +98,8 @@ function NavLinks({
   label: (key: TranslationKey) => string
   onNavigate?: () => void
 }) {
+  const scope = React.useId()
+  const enabled = useMovement()
   const groups = GROUP_ORDER.map((g) => ({
     group: g,
     items: items.filter((i) => i.group === g),
@@ -121,8 +125,11 @@ function NavLinks({
                     title={label(item.labelKey)}
                     className="rail-item"
                   >
-                    <Icon size={18} aria-hidden />
-                    <span>{label(item.labelKey)}</span>
+                    {active && <Highlight id={scope} className="rail-fill" />}
+                    <motion.span className="shrink-0" layout={enabled && 'position'} transition={enabled ? selection : instant}>
+                      <Icon size={18} aria-hidden />
+                    </motion.span>
+                    <span className="rail-label">{label(item.labelKey)}</span>
                   </Link>
                 </li>
               )
@@ -136,6 +143,8 @@ function NavLinks({
 
 function MobileDrawer({ children, close }: { children: React.ReactNode; close: () => void }) {
   const { t } = usePrefs()
+  const enabled = useMovement()
+  const present = useIsPresent()
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const drawer = ref.current!
@@ -148,13 +157,24 @@ function MobileDrawer({ children, close }: { children: React.ReactNode; close: (
     }
   }, [close])
   return (
-    <dialog ref={ref} className="rail rail-drawer animate-slide-in" aria-label={t('nav.menu')}
-      onCancel={close} onClick={event => { if (event.clientX > event.currentTarget.getBoundingClientRect().right) close() }}>
+    <motion.dialog ref={ref} className="rail rail-drawer"
+      initial={enabled ? { x: '-100%' } : false} animate={{ x: 0 }}
+      exit={{ x: '-100%', transition: enabled ? exit : instant }}
+      transition={enabled ? surface : instant}
+      drag={enabled && present ? 'x' : false} dragConstraints={{ right: 0 }}
+      dragElastic={{ right: 0.05 }} dragSnapToOrigin dragMomentum={false}
+      dragTransition={{ bounceStiffness: surface.stiffness, bounceDamping: surface.damping }}
+      onDragEnd={(_, { offset, velocity }) => {
+        const width = ref.current?.offsetWidth ?? 300
+        if (offset.x < -width * 0.4 || (offset.x < -12 && velocity.x < -520)) close()
+      }}
+      data-leaving={!present || undefined} aria-label={t('nav.menu')}
+      onCancel={event => { event.preventDefault(); close() }} onClick={event => { if (event.clientX > event.currentTarget.getBoundingClientRect().right) close() }}>
       <button className="rail-control absolute right-3 top-3" aria-label={t('common.close')} onClick={close}>
         <X size={20} />
       </button>
       {children}
-    </dialog>
+    </motion.dialog>
   )
 }
 
@@ -169,6 +189,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [compact, setCompact] = useState(false)
   const ta = locale === 'ta'
   const palette = useCommandPalette()
+  const enabled = useMovement()
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const layout = enabled ? selection : instant
 
   const navList = user?.role === 'parent' ? PARENT_NAV : user?.role === 'student' ? STUDENT_NAV : NAV
 
@@ -318,124 +341,125 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const schoolName = ta && school.name_ta ? school.name_ta : school.name
 
   return (
-    <div className="workspace relative z-10 flex min-h-screen" data-compact={compact}>
-      <a href="#main" className="skip-link">{t('nav.skipToContent')}</a>
-      <aside className="rail rail-desktop fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">
-        {sidebar}
-      </aside>
+    <MotionConfig reducedMotion={enabled ? 'never' : 'always'}>
+      <ViewportContext.Provider value={viewport}>
+        <div ref={setViewport} className="workspace relative z-10 flex min-h-screen" data-compact={compact}>
+          <a href="#main" className="skip-link">{t('nav.skipToContent')}</a>
+          <aside className="rail rail-desktop fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">
+            <motion.div aria-hidden className="rail-surface" layout={enabled} layoutDependency={compact} transition={layout} />
+            {sidebar}
+          </aside>
 
-      {mobileOpen && <MobileDrawer close={closeDrawer}>{sidebar}</MobileDrawer>}
-      <div className="workspace-column flex min-w-0 flex-1 flex-col">
-        <header className="app-header sticky top-0 z-20 flex h-14 items-center border-b border-line bg-surface px-2 sm:px-5 lg:gap-2">
-          <button onClick={() => setMobileOpen(true)} className="utility flex lg:hidden" aria-label={t('nav.openMenu')} aria-expanded={mobileOpen} aria-haspopup="dialog">
-            <Menu size={21} />
-          </button>
-          <span className="lg:hidden max-[374px]:hidden"><Brand /></span>
-          <span className="min-[375px]:hidden"><Brand compact /></span>
-          <button className="utility hidden lg:flex" onClick={event => {
-            const shell = event.currentTarget.closest('.workspace')
-            shell?.classList.add('resizing')
-            window.setTimeout(() => shell?.classList.remove('resizing'), 210)
-            setCompact(!compact)
-          }} aria-expanded={!compact}
-            title={railLabel} aria-label={railLabel}>
-            {compact ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
-          </button>
-          <div className="mr-4 hidden min-w-0 items-center gap-2 border-l border-line pl-4 lg:flex">
-            <School size={17} className="shrink-0 text-forest" />
-            <span title={schoolName} className="truncate text-sm font-semibold">{schoolName}</span>
-          </div>
-          <button onClick={() => palette.setOpen(true)} aria-haspopup="dialog" aria-label={t('common.search')}
-            aria-keyshortcuts="Meta+k Control+k"
-            className="utility flex finder ml-auto lg:mr-2">
-            <Search size={18} aria-hidden />
-            <span className="hidden flex-1 truncate text-left text-sm lg:block">{t('nav.searchHint')}</span>
-            <kbd className="hidden rounded border border-line bg-surface px-1.5 py-0.5 text-xs lg:block">⌘K</kbd>
-          </button>
-          <button onClick={toggleLocale} className="utility flex px-1 text-xs font-semibold"
-            title={t('set.language')} aria-label={ta ? 'Switch to English' : 'தமிழுக்கு மாற்று'}>
-            <Languages className="hidden sm:block" size={17} />
-            <span lang={ta ? 'en' : 'ta'}>{ta ? 'EN' : 'தமிழ்'}</span>
-          </button>
-          <button onClick={toggleTheme} className="utility flex" title={t('set.theme')}
-            aria-label={theme === 'dark' ? (ta ? 'வெளிச்சத் தோற்றத்திற்கு மாற்று' : 'Switch to light mode') : (ta ? 'இருண்ட தோற்றத்திற்கு மாற்று' : 'Switch to dark mode')}>
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-          <Link href="/settings" className="utility flex" aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
-            title={t('set.title')} aria-label={t('set.title')}>
-            <Settings size={18} />
-          </Link>
-        </header>
-
-        <main
-          id="main"
-          tabIndex={-1}
-          className="mx-auto w-full max-w-[86rem] flex-1 px-4 py-6 pb-[calc(var(--tabbar)+2rem)] outline-none sm:px-6 lg:px-8 lg:py-8 lg:pb-12"
-        >
-          {/* Keyed on the route so each screen animates in as its own thing.
-              Opacity only, deliberately: `animate-fade-up` leaves a settled
-              `transform: translateY(0)` on this element, and a transformed
-              ancestor becomes the containing block for its `position: fixed`
-              descendants — which silently detached every sticky submit bar
-              and toast from the viewport. Sections inside each page still
-              carry their own vertical entrance via `.stagger-in`. */}
-          <div key={pathname} className="animate-fade-in">
-            {children}
-          </div>
-        </main>
-
-        {/* ── Mobile tab bar — thumb-reachable, the way teachers hold a phone ── */}
-        <nav
-          className="quick-tabs no-print fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/90 pb-safe backdrop-blur-md lg:hidden"
-          aria-label={t('nav.menu')}
-        >
-          {tabItems.map((item) => {
-            const active = isActive(pathname, item.href)
-            const Icon = item.icon
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? 'page' : undefined}
-                aria-label={t(item.labelKey)} className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-center text-2xs font-medium"
-              >
-                <span
-                  className={cn(
-                    'flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-pill transition-all duration-200 ease-soft',
-                    active ? 'bg-forest-dim text-forest' : 'text-ink-3',
-                  )}
-                >
-                  <Icon size={19} />
-                </span>
-                <span className={cn('max-w-full leading-tight', active ? 'text-forest' : 'text-ink-3')}>
-                  {ta && item.href === '/students' ? 'பட்டியல்' :
-                   ta && item.href === '/homework' ? 'பாடம்' :
-                   ta && item.href === '/attendance' ? 'வருகை' :
-                   item.href === '/exams' ? (ta ? 'தேர்வு' : 'Exams') : t(item.labelKey)}
-                </span>
+          <AnimatePresence>
+            {mobileOpen && <MobileDrawer key="drawer" close={closeDrawer}>{sidebar}</MobileDrawer>}
+          </AnimatePresence>
+          <div className="workspace-column flex min-w-0 flex-1 flex-col">
+            <motion.header layout={enabled && 'position'} layoutDependency={compact} transition={layout}
+              className="app-header sticky top-0 z-20 flex h-14 items-center border-b border-line bg-surface px-2 sm:px-5 lg:gap-2">
+              <button onClick={() => setMobileOpen(true)} className="utility flex lg:hidden" aria-label={t('nav.openMenu')} aria-expanded={mobileOpen} aria-haspopup="dialog">
+                <Menu size={21} />
+              </button>
+              <span className="lg:hidden max-[374px]:hidden"><Brand /></span>
+              <span className="min-[375px]:hidden"><Brand compact /></span>
+              <button className="utility hidden lg:flex" onClick={() => setCompact(value => !value)} aria-expanded={!compact}
+                title={railLabel} aria-label={railLabel}>
+                {compact ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+              </button>
+              <div className="mr-4 hidden min-w-0 items-center gap-2 border-l border-line pl-4 lg:flex">
+                <School size={17} className="shrink-0 text-forest" />
+                <span title={schoolName} className="truncate text-sm font-semibold">{schoolName}</span>
+              </div>
+              <button onClick={() => palette.setOpen(true)} aria-haspopup="dialog" aria-label={t('common.search')}
+                aria-keyshortcuts="Meta+k Control+k"
+                className="utility flex finder ml-auto lg:mr-2">
+                <Search size={18} aria-hidden />
+                <span className="hidden flex-1 truncate text-left text-sm lg:block">{t('nav.searchHint')}</span>
+                <kbd className="hidden rounded border border-line bg-surface px-1.5 py-0.5 text-xs lg:block">⌘K</kbd>
+              </button>
+              <button onClick={toggleLocale} className="utility flex px-1 text-xs font-semibold"
+                title={t('set.language')} aria-label={ta ? 'Switch to English' : 'தமிழுக்கு மாற்று'}>
+                <Languages className="hidden sm:block" size={17} />
+                <span lang={ta ? 'en' : 'ta'}>{ta ? 'EN' : 'தமிழ்'}</span>
+              </button>
+              <button onClick={toggleTheme} className="utility flex" title={t('set.theme')}
+                aria-label={theme === 'dark' ? (ta ? 'வெளிச்சத் தோற்றத்திற்கு மாற்று' : 'Switch to light mode') : (ta ? 'இருண்ட தோற்றத்திற்கு மாற்று' : 'Switch to dark mode')}>
+                {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+              </button>
+              <Link href="/settings" className="utility flex" aria-current={isActive(pathname, '/settings') ? 'page' : undefined}
+                title={t('set.title')} aria-label={t('set.title')}>
+                <Settings size={18} />
               </Link>
-            )
-          })}
-          {items.length > tabItems.length && (
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-center text-2xs font-medium text-ink-3"
-            >
-              <span className="flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-pill">
-                <MoreHorizontal size={19} />
-              </span>
-              <span>{t('nav.more')}</span>
-            </button>
-          )}
-        </nav>
-      </div>
+            </motion.header>
 
-      {palette.open && <CommandPalette
-        onClose={() => palette.setOpen(false)}
-        commands={commands}
-        canSeeStudents={can('view_all_students')}
-        placeholder={t('nav.searchHint')}
-      />}
-    </div>
+            <main
+              id="main"
+              tabIndex={-1}
+              className="mx-auto w-full max-w-[86rem] flex-1 px-4 py-6 pb-[calc(var(--tabbar)+2rem)] outline-none sm:px-6 lg:px-8 lg:py-8 lg:pb-12"
+            >
+              <motion.div layout={enabled && 'position'} layoutDependency={compact} transition={layout}>
+                <div key={pathname} className="page-content">
+                  {children}
+                </div>
+              </motion.div>
+            </main>
+
+            {/* ── Mobile tab bar — thumb-reachable, the way teachers hold a phone ── */}
+            <nav
+              className="quick-tabs no-print fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/90 pb-safe backdrop-blur-md lg:hidden"
+              aria-label={t('nav.menu')}
+            >
+              {tabItems.map((item) => {
+                const active = isActive(pathname, item.href)
+                const Icon = item.icon
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    aria-label={t(item.labelKey)} className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-center text-2xs font-medium"
+                  >
+                    <span
+                      className={cn(
+                        'relative isolate flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-pill transition-colors',
+                        active ? 'text-forest' : 'text-ink-3',
+                      )}
+                    >
+                      {active && <Highlight id="quick-tab" className="bg-forest-dim" />}
+                      <Icon size={19} />
+                    </span>
+                    <span className={cn('max-w-full leading-tight', active ? 'text-forest' : 'text-ink-3')}>
+                      {ta && item.href === '/students' ? 'பட்டியல்' :
+                       ta && item.href === '/homework' ? 'பாடம்' :
+                       ta && item.href === '/attendance' ? 'வருகை' :
+                       item.href === '/exams' ? (ta ? 'தேர்வு' : 'Exams') : t(item.labelKey)}
+                    </span>
+                  </Link>
+                )
+              })}
+              {items.length > tabItems.length && (
+                <button
+                  onClick={() => setMobileOpen(true)}
+                  className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-center text-2xs font-medium text-ink-3"
+                >
+                  <span className="flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-pill">
+                    <MoreHorizontal size={19} />
+                  </span>
+                  <span>{t('nav.more')}</span>
+                </button>
+              )}
+            </nav>
+          </div>
+
+          <AnimatePresence>
+            {palette.open && <CommandPalette key="commands" keyboard={palette.keyboard}
+              onClose={() => palette.setOpen(false)}
+              commands={commands}
+              canSeeStudents={can('view_all_students')}
+              placeholder={t('nav.searchHint')}
+            />}
+          </AnimatePresence>
+        </div>
+      </ViewportContext.Provider>
+    </MotionConfig>
   )
 }

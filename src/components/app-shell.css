@@ -1,4 +1,6 @@
 .workspace {
+  /* Clip temporary horizontal overflow during sidebar projection, without a new scroll container. */
+  overflow-x: clip;
   --rail-width: 16rem;
   --rail-bg: #102944;
   --rail-ink: #d7e5f2;
@@ -32,8 +34,8 @@
   align-items: center;
   border-radius: 0.625rem;
   transition:
-    color 160ms ease,
-    background-color 160ms ease;
+    color var(--quick) var(--ease-out),
+    background-color var(--quick) var(--ease-out);
 }
 .rail-item,
 .rail-control {
@@ -64,7 +66,7 @@
   background: #ffffff14;
 }
 .rail-item[aria-current] {
-  background: var(--sea-glass);
+  background: transparent;
   color: var(--rail-bg);
   font-weight: 650;
 }
@@ -134,15 +136,9 @@ body:has(.rail-drawer[open], .command-dialog[open]) {
   .workspace-column {
     margin-left: var(--rail-width);
   }
-  .resizing .rail-desktop {
-    transition: width 180ms ease-out;
-  }
-  .resizing .workspace-column {
-    transition: margin-left 180ms ease-out;
-  }
   .workspace[data-compact='true']
     .rail-desktop
-    :is(.rail-section, .rail-demo, .rail-item span, .rail-profile > div) {
+    :is(.rail-section, .rail-demo, .rail-label, .rail-profile > div) {
     display: none;
   }
   .workspace[data-compact='true'] .rail-desktop :is(.rail-home, .rail-item, .rail-profile) {
@@ -169,3 +165,30 @@ body:has(.rail-drawer[open], .command-dialog[open]) {
     min-width: 2.5rem;
   }
 }
+
+.rail-desktop { background: transparent; isolation: isolate; }
+.rail-surface {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--rail-bg);
+  pointer-events: none;
+}
+.rail-item { position: relative; isolation: isolate; }
+.rail-fill { background: var(--sea-glass); }
+.rail-control, .app-header .utility {
+  transition-property: scale, color, background-color;
+}
+.rail-drawer { touch-action: pan-y; }
+.rail-drawer::backdrop, .command-dialog:not([data-keyboard])::backdrop {
+  transition: background-color var(--quick) var(--ease-out);
+}
+@starting-style {
+  .rail-drawer[open]::backdrop, .command-dialog:not([data-keyboard])[open]::backdrop {
+    background-color: transparent;
+  }
+}
+dialog[data-leaving] { pointer-events: none; }
+dialog[data-leaving]::backdrop { background-color: transparent; }
+.command-dialog { transform-origin: 50% 0; }
+.command-dialog[data-keyboard] [role='option'] { transition: none; }

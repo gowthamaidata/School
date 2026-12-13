@@ -42,7 +42,7 @@ export default function GlobalError({
         <div className="mt-6 flex justify-center gap-2">
           <button
             onClick={reset}
-            className="inline-flex h-10 items-center rounded-pill bg-forest px-5 text-sm font-semibold text-white shadow-card ring-focus transition-all hover:bg-forest-2"
+            className="inline-flex h-10 items-center rounded-pill bg-forest px-5 text-sm font-semibold text-white shadow-card ring-focus motion-control hover:bg-forest-2"
           >
             {ta ? 'மீண்டும் முயல்க' : 'Try again'}
           </button>

@@ -88,7 +88,7 @@ export default function SettingsPage() {
               <button
                 key={l.code}
                 onClick={() => setLocale(l.code)}
-                className={`flex items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus transition-all duration-200 ease-soft ${
+                className={`flex items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus motion-control ${
                   locale === l.code
                     ? 'border-forest/40 bg-forest-dim shadow-card'
                     : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
@@ -127,7 +127,7 @@ export default function SettingsPage() {
               <button
                 key={mode}
                 onClick={() => setTheme(mode)}
-                className={`flex items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus transition-all duration-200 ease-soft ${
+                className={`flex items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus motion-control ${
                   theme === mode
                     ? 'border-forest/40 bg-forest-dim shadow-card'
                     : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
