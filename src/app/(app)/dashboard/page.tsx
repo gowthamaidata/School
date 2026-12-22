@@ -13,9 +13,12 @@ import {
   Megaphone,
   TrendingUp,
   UserPlus,
+  Users,
   Wallet,
   ClipboardList,
 } from 'lucide-react'
+import { Gauge } from '@/components/gauge'
+import './overview.css'
 import { useSchoolData } from '@/components/school-workspace'
 import { usePrefs } from '@/lib/i18n/provider'
 import { useSession } from '@/lib/auth/session'
@@ -195,9 +198,12 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
       ? { href: '/attendance', icon: CalendarCheck2, label: t('nav.attendance') }
       : { href: '/fees', icon: Wallet, label: ta ? 'கட்டண விவரம்' : 'View fees' }
 
+  const largestClass = Math.max(1, ...classes.map(c => c.strength))
   const metrics = [
     {
       label: t('dash.attendanceToday'),
+      kind: 'attendance',
+      icon: CalendarCheck2,
       value:
         stats.present_today + stats.absent_today ? stats.attendance_pct + '%' : ta ? 'பதிவில்லை' : 'Unmarked',
       detail:
@@ -206,6 +212,8 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
     },
     {
       label: t('dash.totalStudents'),
+      kind: 'students',
+      icon: Users,
       value: formatNumber(stats.total_students),
       detail:
         classes.length +
@@ -219,12 +227,16 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
     },
     {
       label: t('dash.feeCollected'),
+      kind: 'collection',
+      icon: Wallet,
       value: formatINR(stats.fees_collected),
       detail: stats.collection_pct + '% ' + t('dash.ofTarget') + ' · ' + formatINR(stats.fees_target),
       href: '/fees',
     },
     {
       label: t('dash.feePending'),
+      kind: 'outstanding',
+      icon: BadgeIndianRupee,
       value: formatINR(stats.fees_outstanding),
       detail:
         t('fee.term') + ' ' + school.current_term + ' · ' + stats.defaulter_count + ' ' + t('common.records'),
@@ -232,7 +244,7 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
     },
   ]
   const queue = (
-    <Card className="order-first overflow-hidden xl:order-none">
+    <Card className="action-queue order-first overflow-hidden xl:order-none">
       <CardHeader
         title={t('dash.needsYou')}
         action={<Badge tone={actions.length ? 'clay' : 'leaf'}>{actions.length}</Badge>}
@@ -275,7 +287,7 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
   const register = <ClassRegister classes={classes} editable={!office} />
 
   return (
-    <div className="space-y-5">
+    <div className="overview space-y-5">
       <header className="dashboard-heading flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="mb-1 text-sm font-medium text-ink-2">
@@ -304,7 +316,7 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
 
       <section
         aria-label={t('dash.title')}
-        className="dashboard-metrics grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-card xl:grid-cols-4"
+        className="dashboard-metrics"
       >
         {(principal
           ? metrics
@@ -315,51 +327,31 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
           <Link
             key={m.href}
             href={m.href}
-            className={cn(
-              'group relative flex min-w-0 flex-col gap-1.5 p-3 ring-focus sm:gap-2 sm:p-5',
-              i === 0
-                ? 'overflow-hidden bg-[#103953] text-white hover:bg-[#123f59]'
-                : 'border-line text-ink hover:bg-surface-2',
-              i > 0 && 'border-t xl:border-l xl:border-t-0',
-              i === 1 && 'border-t-0',
-              i % 2 === 1 && 'border-l',
-            )}
+            className={cn('snapshot ring-focus', i === 0 && 'primary-snapshot')}
+            data-measure={m.kind}
           >
-            {i === 0 && (
-              <svg
-                viewBox="0 0 135 145"
-                aria-hidden
-                className="pointer-events-none absolute right-0 top-0 h-full opacity-20"
-              >
-                {Array.from({ length: 11 }, (_, j) => (
-                  <path
-                    key={j}
-                    d={`M ${15 + j * 7} 150 Q ${8 + j * 8} 66 148 ${-5 + j * 8}`}
-                    fill="none"
-                    stroke="#77edcd"
-                  />
-                ))}
-              </svg>
-            )}
-            <span className="relative flex justify-between gap-1 text-xs sm:text-sm font-medium">
+            <span className="metric-label">
+              <span className="metric-icon"><m.icon size={17} aria-hidden /></span>
               {m.label}
-              <ArrowUpRight
-                size={16}
-                aria-hidden
-                className="hidden sm:block shrink-0 transition-transform group-hover:translate-x-0.5"
-              />
+              <ArrowUpRight size={17} aria-hidden />
             </span>
-            <strong className="tabular relative break-words text-base min-[390px]:text-lg font-semibold tracking-tight sm:text-2xl">
-              {m.value}
-            </strong>
-            <span
-              className={cn(
-                'relative text-[11px] sm:text-xs leading-relaxed',
-                i ? 'text-ink-2' : 'text-white',
+            <span className="metric-reading">
+              <strong className="tabular">{m.value}</strong>
+              {m.kind === 'attendance' && stats.present_today + stats.absent_today > 0 && (
+                <Gauge value={stats.attendance_pct} />
               )}
-            >
-              {m.detail}
+              {m.kind === 'students' && (
+                <span className="section-bars" aria-hidden>
+                  {classes.map(c => (
+                    <i key={c.section_id} style={{ height: (c.strength / largestClass) * 100 + '%' }} />
+                  ))}
+                </span>
+              )}
+              {m.kind === 'collection' && stats.fees_target > 0 && (
+                <Gauge value={stats.collection_pct} />
+              )}
             </span>
+            <span className="metric-detail">{m.detail}</span>
           </Link>
         ))}
       </section>

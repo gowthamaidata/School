@@ -1,6 +1,7 @@
 'use client'
 
 import './app-shell.css'
+import { Selection } from './selection'
 import { Brand } from '@/components/brand'
 import { useSchoolData } from '@/components/school-workspace'
 
@@ -96,6 +97,7 @@ function NavLinks({
   label: (key: TranslationKey) => string
   onNavigate?: () => void
 }) {
+  const groupId = React.useId()
   const groups = GROUP_ORDER.map((g) => ({
     group: g,
     items: items.filter((i) => i.group === g),
@@ -121,6 +123,7 @@ function NavLinks({
                     title={label(item.labelKey)}
                     className="rail-item"
                   >
+                    {active && <Selection group={groupId} />}
                     <Icon size={18} aria-hidden />
                     <span>{label(item.labelKey)}</span>
                   </Link>
@@ -401,10 +404,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <span
                   className={cn(
-                    'flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-pill transition-all duration-200 ease-soft',
-                    active ? 'bg-forest-dim text-forest' : 'text-ink-3',
+                    'relative isolate flex h-8 w-full max-w-[3.5rem] items-center justify-center rounded-pill transition-colors duration-200 ease-soft',
+                    active ? 'text-forest' : 'text-ink-3',
                   )}
                 >
+                  {active && <Selection group="quick-tabs" />}
                   <Icon size={19} />
                 </span>
                 <span className={cn('max-w-full leading-tight', active ? 'text-forest' : 'text-ink-3')}>

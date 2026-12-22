@@ -1,5 +1,8 @@
 'use client'
 
+import { LearningSky } from '@/components/learning-sky'
+import { Gauge } from '@/components/gauge'
+import './family.css'
 import { useSchoolData } from '@/components/school-workspace'
 
 import { useEffect, useState } from 'react'
@@ -119,13 +122,12 @@ function FamilyRecord() {
       </label>}
       {/* ── Who this is about. A parent opens the app for one child, so the
              child — not the school — is the header. ── */}
-      <section className="family-intro mb-5 rounded-xl border border-line bg-surface p-4 shadow-card sm:mb-6 sm:p-6">
-        <div className="family-identity relative flex flex-wrap items-center gap-4">
+      <section className="family-intro" key={student.id}>
+        {learner && <LearningSky />}
+        <div className="family-identity">
           <Avatar name={student.name} size={64} ring />
           <div className="relative min-w-0 flex-1">
-            <div className="label mb-1">
-              {learner ? t('nav.myLearning') : user.name}
-            </div>
+            {!learner && <div className="label mb-1">{user.name}</div>}
             <h1 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[30px]">
               {locale === 'ta' ? student.name_ta : student.name}
             </h1>
@@ -135,8 +137,7 @@ function FamilyRecord() {
               {locale === 'ta' ? school.name_ta : school.name}
             </p>
           </div>
-          {learner && <span className="flight" aria-hidden="true" />}
-          <div className="family-actions relative flex w-full flex-wrap gap-2 sm:w-auto text-sm font-semibold">
+          <div className="family-actions">
             {learner ? <a href="#homework" className="rounded-md bg-forest px-4 py-3 text-white ring-focus">{locale === 'ta' ? 'என் வீட்டுப்பாடம்' : 'My homework'} · {todaysHomework.length}</a>
               : <Link href="/leave" className="rounded-md bg-forest px-4 py-3 text-white ring-focus">{locale === 'ta' ? 'விடுப்பு விண்ணப்பங்கள்' : 'Leave requests'}</Link>}
             {report && <Link href={`/report-card/${student.id}?exam=${exam?.id}`} className="flex items-center gap-2 rounded-md border border-line px-4 py-3 ring-focus"><FileText size={16} aria-hidden />{t('par.viewReportCard')}</Link>}
@@ -145,12 +146,12 @@ function FamilyRecord() {
       </section>
 
       {/* ── Three things a parent actually checks ──────── */}
-      <div className={learner ? "learner-stats grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-3"}>
+      <div className="family-stats">
         <Stat
           label={locale === 'ta' ? 'வருகைப் பதிவு' : 'Recorded attendance'}
           value={summary?.total ? `${attPct}%` : '—'}
           tone={!summary?.total ? 'neutral' : attPct >= 90 ? 'leaf' : attPct >= 75 ? 'clay' : 'danger'}
-          icon={<CalendarCheck2 size={17} />}
+          icon={<>{!!summary?.total && <Gauge value={attPct} />}<CalendarCheck2 size={18} /></>}
           sub={
             <>
               <span className="tabular">
@@ -185,7 +186,7 @@ function FamilyRecord() {
           tone={
             !report?.complete ? 'neutral' : report.percentage >= 75 ? 'leaf' : report.percentage >= 50 ? 'clay' : 'danger'
           }
-          icon={<FileText size={17} />}
+          icon={<>{report?.complete && <Gauge value={report.percentage} />}<FileText size={18} /></>}
           sub={
             report?.complete
               ? `${t('exam.grade')} ${report.grade}`
@@ -252,7 +253,7 @@ function FamilyRecord() {
 
       {/* ── Homework — the reason a parent opens this daily ── */}
       <div id="homework" className="scroll-mt-20" />
-      <Card className="mt-4">
+      <Card className="homework-notebook mt-4">
         <CardHeader
           title={learner ? locale === 'ta' ? 'என் வீட்டுப்பாடம்' : 'My homework' : t('par.homework')}
           hint={`${t('common.class')} ${section?.label ?? ''} · ${formatDate(todayISO(), 'long')}`}
@@ -274,7 +275,7 @@ function FamilyRecord() {
             icon={<NotebookPen size={26} />}
           />
         ) : (
-          <div className="divide-y divide-line">
+          <div className="today-work">
             {todaysHomework.map((h) => (
               <ParentHomeworkRow key={h.id} hw={h} />
             ))}
@@ -433,7 +434,7 @@ function ParentHomeworkRow({ hw, muted = false }: { hw: Homework; muted?: boolea
         : `${t('hw.dueOn')} ${formatDate(hw.due_on)}`
 
   return (
-    <div className="assignment flex items-start gap-3 px-4 py-3.5 sm:px-5">
+    <div className="assignment flex items-start gap-3 px-4 py-3.5 sm:px-5" data-subject={subject?.code}>
       <span
         className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-pill ${
           muted ? 'bg-surface-2 text-ink-3' : 'bg-lavender/35 text-forest-ink'

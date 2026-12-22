@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowUpRight, Download, Search } from 'lucide-react'
+import { ArrowUpRight, Download, Search, Users, Calculator, UserRoundCog, BookOpen } from 'lucide-react'
 import { useSchoolData } from '@/components/school-workspace'
 import { usePrefs } from '@/lib/i18n/provider'
 import { BarList } from '@/components/charts'
@@ -29,6 +29,7 @@ export function ManagementPanel({ role, classes }: { role: Role; classes: ClassA
   const total = data.reduce((sum, d) => sum + d.value, 0)
 
   if (role === 'admin') {
+    const icons = [Users, Calculator, BookOpen, UserRoundCog]
     const shortcuts = [
       [
         '/students',
@@ -46,20 +47,24 @@ export function ManagementPanel({ role, classes }: { role: Role; classes: ClassA
     return (
       <Card>
         <CardHeader title={ta ? 'பள்ளி அலுவலகம்' : 'School office'} icon={<Search size={16} />} />
-        <div className="grid gap-2 p-4 sm:grid-cols-2">
-          {shortcuts.map(([href, title, hint]) => (
-            <Link
-              key={href}
-              href={href}
-              className="rounded-md bg-surface-2 px-4 py-4 ring-focus hover:bg-forest-dim"
-            >
-              <span className="flex items-center justify-between gap-2 text-sm font-semibold">
-                {title}
-                <ArrowUpRight size={16} aria-hidden />
-              </span>
-              <span className="mt-1 block text-xs text-ink-2">{hint}</span>
-            </Link>
-          ))}
+        <div className="office-actions grid sm:grid-cols-2">
+          {shortcuts.map(([href, title, hint], i) => {
+            const Icon = icons[i]
+            return (
+              <Link
+                key={href}
+                href={href}
+                className="ring-focus hover:bg-surface-2"
+              >
+                <Icon size={19} aria-hidden />
+                <span className="flex items-center justify-between gap-2 text-sm font-semibold">
+                  {title}
+                  <ArrowUpRight size={16} aria-hidden />
+                </span>
+                <span className="mt-1 block text-xs text-ink-2">{hint}</span>
+              </Link>
+            )
+          })}
         </div>
       </Card>
     )

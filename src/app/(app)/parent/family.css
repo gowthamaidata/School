@@ -1,0 +1,235 @@
+/* Keep the child's identity, actions and progress in reading order at every width. */
+.family-intro {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  border-radius: 1.65rem;
+  background: #104f4a url('/schoolyard.svg') 97% bottom / 39% auto no-repeat;
+  container-type: inline-size;
+}
+[data-audience='student'] .family-intro {
+  background: radial-gradient(ellipse at 84% 120%, #7848c4, transparent 60%), #202059;
+}
+.learning-sky {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 43%;
+  height: 100%;
+  pointer-events: auto;
+}
+.family-identity {
+  padding: clamp(1.15rem, 3cqi, 2.4rem);
+  width: 61%;
+  display: grid;
+  align-items: center;
+  gap: .95rem;
+  grid-template-columns: auto 1fr;
+}
+.family-identity h1 {
+  color: white;
+  font-size: clamp(1.8rem, 3.8cqi, 3rem);
+  font-weight: 780;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.family-identity p { color: #eef5ff; line-height: 1.55; }
+.workspace .family-identity .label { color: #ffe69c; font-size: .93rem; }
+.family-actions { display: flex; gap: .65rem; flex-wrap: wrap; grid-column: 1 / -1; }
+.family-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff12;
+  color: #fff;
+  border: 1px solid #ffffff60;
+  padding: .8rem 1.2rem;
+  border-radius: 1rem;
+  font-weight: 700;
+  font-size: .9rem;
+  min-height: 46px;
+  text-align: center;
+  transition: transform .18s, background-color .18s;
+}
+.family-actions a:first-child {
+  background: #ffdc6d;
+  color: #212047;
+  border: 0;
+  box-shadow: inset 0 -4px #ebac48;
+}
+.family-actions a:is(:hover, :focus-visible) {
+  background: #fff;
+  color: #202059;
+  transform: translateY(-2px);
+}
+.family-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+[data-audience='student'] .family-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.family-stats .stat-tile {
+  --meter: rgb(var(--forest));
+  position: relative;
+  background: rgb(var(--surface));
+  padding-right: 5.8rem;
+  border-radius: 1.4rem;
+}
+.family-stats .stat-tile:last-child { --meter: rgb(var(--info-ink)); }
+.family-stats .stat-tile .label { font-size: .9rem; }
+.family-stats .stat-tile .text-metric { margin-top: .25rem; font-size: 2rem; }
+.family-stats .stat-tile > div:first-child > span[aria-hidden] {
+  position: absolute;
+  right: 1rem;
+  top: 50%;
+  translate: 0 -50%;
+  width: 4rem;
+  height: 4rem;
+  color: var(--meter);
+  background: rgb(var(--surface-2));
+}
+.family-stats .stat-tile > div:first-child > span:has(.gauge) { background: transparent; }
+.family-stats .stat-tile > div:first-child > span > svg:not(.gauge) { width: 40%; height: 40%; }
+.family-stats .gauge { position: absolute; inset: 0; width: 100%; height: 100%; }
+.family-stats [role='progressbar'] {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  margin: 0;
+  height: 4px;
+  width: 100%;
+}
+[data-audience='student'] .card { border-radius: 1.4rem; }
+.homework-notebook > .panel-heading { align-items: center; background: none; }
+.homework-notebook .panel-heading h2 { font-size: 1.28rem; letter-spacing: -.025em; }
+.today-work {
+  display: grid;
+  gap: .875rem;
+  padding: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.assignment { --subject: var(--sky); }
+.assignment[data-subject='TAM'] { --subject: var(--peach); }
+.assignment[data-subject='SCI'] { --subject: var(--mint); }
+.assignment[data-subject='MAT'] { --subject: var(--lavender); }
+.assignment[data-subject='SOC'] { --subject: var(--butter); }
+.today-work .assignment {
+  background-color: rgb(var(--subject) / .26);
+  border-radius: 1.1rem;
+  border: 1px solid rgb(var(--subject) / .52);
+}
+.assignment > span:first-child {
+  background: rgb(var(--subject) / .45);
+  color: rgb(var(--ink));
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: .85rem;
+}
+.assignment h3 { font-size: .975rem; line-height: 1.45; }
+.assignment p { font-size: .925rem; }
+.assignment .text-2xs { font-size: .75rem; }
+.today-work .assignment .text-ink-3 { color: rgb(var(--ink-2)); }
+@container (max-width: 49rem) {
+  .family-identity { grid-template-columns: 1fr; width: 100%; }
+  .family-identity > span:first-child { display: none; }
+  .family-identity > div:first-of-type { width: 65%; }
+  .learning-sky {
+    width: 40%;
+    height: auto;
+    right: -1%;
+    top: 6%;
+  }
+  .family-actions a { padding: .7rem .88rem; }
+
+}
+@container (max-width: 33rem) {
+  .family-identity > div:first-of-type { width: 100%; }
+  .family-identity h1 { font-size: 1.52rem; max-width: 60%; }
+  [data-audience='student'] .family-identity h1 { min-height: min(14cqi, 3.4rem); }
+  .family-identity p { font-size: .81rem; margin-top: .85rem; }
+  .family-actions a { font-size: .82rem; padding: .64rem .5rem; flex: auto; }
+  .learning-sky { top: 0; width: min(45%, 10rem); }
+  .family-intro .family-identity .label { max-width: 60%; overflow-wrap: anywhere; }
+}
+@media (max-width: 1200px) {
+  .family-stats { gap: .7rem; }
+  .family-stats .stat-tile { padding: 1rem; }
+  .family-stats .stat-tile > div:first-child { align-items: center; }
+  .family-stats .stat-tile > div:first-child > span[aria-hidden] {
+    position: relative;
+    inset: auto;
+    translate: none;
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+  [data-audience='parent'] .family-intro { background-position: right bottom; background-size: 34% auto; }
+}
+@media (max-width: 680px) {
+  .family-stats { grid-template-columns: 1fr; gap: .6rem; }
+  [data-audience='parent'] .family-intro { background-position: right 14px; background-size: min(38%, 10rem) auto; }
+  [data-audience='parent'] .family-stats .stat-tile { padding-right: 4rem; }
+  [data-audience='parent'] .family-stats .stat-tile > div:first-child > span[aria-hidden] {
+    position: absolute; top: 50%; right: 1rem; translate: 0 -50%;
+  }
+  .family-stats .stat-tile .text-metric { font-size: 1.65rem; }
+  .family-stats .stat-tile .label { font-size: .805rem; }
+  .family-stats .stat-tile { padding: .85rem; }
+  .today-work { padding: .7rem; }
+  .today-work .assignment { padding: .85rem; gap: .55rem; }
+  .today-work .assignment > span:first-child { width: 1.85rem; height: 1.85rem; }
+  .today-work .assignment h3 { line-height: 1.55; }
+  .homework-notebook .panel-heading { flex-wrap: wrap; }
+  .homework-notebook .panel-heading h2 { font-size: 1.08rem; }
+  @supports (grid-template-rows: subgrid) {
+    [data-audience='student'] .family-stats .stat-tile {
+      display: grid;
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+  }
+}
+@media (max-width: 460px) {
+  .family-stats .stat-tile > div:first-child { flex-direction: column-reverse; align-items: flex-start; justify-content: flex-end; }
+  .family-stats .stat-tile > div:first-child > span[aria-hidden] { width: 2.2rem; height: 2.2rem; }
+  [data-audience='student'] .family-stats .stat-tile > div:first-child > span[aria-hidden] {
+    position: absolute;
+    top: auto;
+    bottom: 2.3rem;
+    right: .65rem;
+  }
+}
+@media (max-width: 375px) {
+  [data-audience='student'] .family-stats .stat-tile > div:first-child > span[aria-hidden] {
+    position: relative; bottom: auto; right: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']) .launch { animation: lift-off 1.3s cubic-bezier(.18,.77,.27,1.12) both; }
+  .plume { transform-box: fill-box; transform-origin: center top; animation: burn .16s ease-in-out alternate 24; }
+  .sky-stars { animation: sparkle 1s ease-in-out alternate 4; }
+  .space-rock { animation: orbit-in 1.1s var(--ease-out); }
+  @keyframes lift-off {
+    from { transform: translate(-255px,220px) rotate(-12deg); }
+    75% { transform: translate(7px,-9px); }
+  }
+  @keyframes burn { to { transform: scaleY(.76); } }
+  @keyframes sparkle { to { opacity: .35; } }
+  @keyframes orbit-in { from { transform: translate(80px,30px); } }
+}
+
+@media (max-width: 850px), (min-width: 1024px) and (max-width: 1100px) {
+  [data-audience='parent'] .family-intro { background-position: right 14px; }
+}
+@media (max-width: 460px) {
+  html[lang='ta'] [data-audience='student'] .family-stats .stat-tile > div:first-child > span[aria-hidden] {
+    position: relative;
+    inset: auto;
+  }
+}
+@media (max-width: 400px) {
+  .family-intro .family-identity { padding-inline: 1rem; }
+  .family-intro .family-identity p { padding-top: .25rem; }
+}

@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { Selection } from '../selection'
 import { usePrefs } from '@/lib/i18n/provider'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
@@ -285,7 +286,7 @@ export function Progress({
     >
       <div
         className={cn(
-          'h-full rounded-pill transition-[width] duration-700 ease-soft',
+          'measure-fill h-full rounded-pill transition-[width] duration-700 ease-soft',
           tone === 'forest' && 'bg-forest',
           tone === 'leaf' && 'bg-leaf',
           tone === 'clay' && 'bg-clay',
@@ -473,6 +474,7 @@ export function Segmented<T extends string>({
   className?: string
   label?: string
 }) {
+  const group = React.useId()
   return (
     <div
       role="tablist"
@@ -493,13 +495,14 @@ export function Segmented<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-pill font-semibold ring-focus-tight transition-all duration-200 ease-soft',
+              'relative isolate inline-flex items-center gap-1.5 rounded-pill font-semibold ring-focus-tight transition-colors duration-200 ease-soft',
               size === 'sm' ? 'h-7 px-3' : 'min-h-9 py-1 px-3.5',
               active
-                ? 'bg-surface text-ink shadow-card'
+                ? 'text-ink'
                 : 'text-ink-3 hover:text-ink',
             )}
           >
+            {active && <Selection group={group} />}
             {o.label}
             {typeof o.count === 'number' && (
               <span className="tabular text-2xs text-ink-3">

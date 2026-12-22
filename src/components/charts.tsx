@@ -134,6 +134,8 @@ export function TrendChart({
 
         <path className="trend-line" d={area} fill={`url(#${gradientId})`} />
         <path
+          className="plot-stroke"
+          pathLength={1}
           d={line}
           fill="none"
           stroke="rgb(var(--forest))"
@@ -282,7 +284,7 @@ export function HeatGrid({
   return (
     <ul
       className={cn(
-        'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
+        'heat-grid grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
         className,
       )}
     >
@@ -325,7 +327,7 @@ export function BarList({
           <span className="h-2.5 w-full overflow-hidden rounded-pill bg-surface-2">
             <span
               className={cn(
-                'block h-full rounded-pill transition-[width] duration-700 ease-soft',
+                'measure-fill block h-full rounded-pill transition-[width] duration-700 ease-soft',
                 item.tone === 'leaf' && 'bg-leaf',
                 item.tone === 'clay' && 'bg-clay',
                 item.tone === 'danger' && 'bg-danger',

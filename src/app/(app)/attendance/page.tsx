@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Clock3, RotateCcw, WifiOff, X } from 'lucide-react'
 
+import { SchoolEmblem } from '@/components/school-emblem'
+import './register.css'
 import { useSchoolData } from '@/components/school-workspace'
 import { useUnsaved } from '../_academic/use-unsaved'
 import { usePrefs } from '@/lib/i18n/provider'
@@ -273,6 +275,8 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
   return (
     <>
       <PageHeader
+        className="register-heading"
+        action={<SchoolEmblem role="teacher" />}
         eyebrow={formatDate(date, 'day')}
         title={t('att.title')}
         description={
@@ -287,7 +291,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
              scrolling a 40-name roster. ══ */}
       {/* Sticky from `lg` up only: on a phone this bar is tall enough that
           pinning it would cover a third of the roster it is meant to help with. */}
-      <Card className="mb-4 overflow-hidden lg:sticky lg:top-14 lg:z-10 lg:shadow-lift">
+      <Card className="roll-tools mb-4 overflow-hidden lg:sticky lg:top-14 lg:z-10 lg:shadow-lift">
         <div className="flex flex-col gap-3 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-0 basis-full sm:flex-1 sm:max-w-xs">
@@ -308,15 +312,15 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
               </Select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="roll-totals flex flex-wrap items-center gap-2">
               <Badge tone="leaf" dot>
-                {t('att.present')} {counts.present}
+                {t('att.present')} <b key={counts.present}>{counts.present}</b>
               </Badge>
               <Badge tone="clay" dot>
-                {t('att.late')} {counts.late}
+                {t('att.late')} <b key={counts.late}>{counts.late}</b>
               </Badge>
               <Badge tone="danger" dot>
-                {t('att.absent')} {counts.absent}
+                {t('att.absent')} <b key={counts.absent}>{counts.absent}</b>
               </Badge>
               {timing && (
                 <span className="tabular ml-auto flex items-center gap-1.5 rounded-pill bg-forest-dim px-2.5 py-1 font-mono text-xs font-semibold text-forest">
@@ -433,6 +437,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
               return (
                 <li
                   key={s.id}
+                  data-mark={mark}
                   className={cn(
                     'flex min-w-0 items-center gap-1 sm:gap-3 rounded-md border border-line bg-surface px-1.5 sm:px-3 py-2.5 transition-colors duration-200',
                     mark && ROW_TINT[mark],
@@ -468,7 +473,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
                           aria-label={`${t(labelKey)} — ${ta ? s.name_ta : s.name}`}
                           title={t(labelKey)}
                           className={cn(
-                            'flex h-11 w-11 items-center justify-center rounded-pill border transition-all duration-150 ease-soft ring-focus-tight active:scale-90',
+                            'flex h-11 w-11 items-center justify-center rounded-pill border transition-colors duration-150 ease-soft ring-focus-tight active:scale-90',
                             active
                               ? MARK_STYLE[value]
                               : cn('border-transparent bg-surface text-ink-3', HOVER_STYLE[value]),

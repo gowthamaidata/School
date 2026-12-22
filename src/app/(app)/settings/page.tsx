@@ -1,5 +1,7 @@
 'use client'
 
+import './preferences.css'
+
 import { useSchoolData } from '@/components/school-workspace'
 
 import { useEffect, useState } from 'react'
@@ -88,13 +90,14 @@ export default function SettingsPage() {
               <button
                 key={l.code}
                 onClick={() => setLocale(l.code)}
-                className={`flex items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus transition-all duration-200 ease-soft ${
+                className={`preference-sample items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus transition-colors duration-200 ease-soft ${
                   locale === l.code
                     ? 'border-forest/40 bg-forest-dim shadow-card'
                     : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
                 }`}
                 aria-pressed={locale === l.code}
               >
+                <span className="type-sample" lang={l.code} aria-hidden>{l.code === 'en' ? 'Aa' : 'அ'}</span>
                 <div>
                   <div className="text-sm font-semibold text-ink">{l.native}</div>
                   <div className="font-mono text-2xs uppercase tracking-wider text-ink-3">{l.code}</div>
@@ -127,13 +130,14 @@ export default function SettingsPage() {
               <button
                 key={mode}
                 onClick={() => setTheme(mode)}
-                className={`flex items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus transition-all duration-200 ease-soft ${
+                className={`preference-sample items-center justify-between rounded-md border px-3.5 py-3 text-left ring-focus transition-colors duration-200 ease-soft ${
                   theme === mode
                     ? 'border-forest/40 bg-forest-dim shadow-card'
                     : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
                 }`}
                 aria-pressed={theme === mode}
               >
+                <span className="theme-sample" data-sample={mode} aria-hidden />
                 <div className="flex items-center gap-2">
                   {mode === 'light' ? <Sun size={15} aria-hidden /> : <Moon size={15} aria-hidden />}
                   <span className="text-sm font-semibold text-ink">
@@ -146,7 +150,7 @@ export default function SettingsPage() {
           </div>
           <label className="flex items-center justify-between border-t border-line p-4 text-sm font-medium">
             {locale==='ta'?'அசைவூட்டங்கள்':'Interface animations'}
-            <input type="checkbox" checked={motion} onChange={e=>setMotion(e.target.checked)} className="h-5 w-5 accent-forest" />
+            <input type="checkbox" checked={motion} onChange={e=>setMotion(e.target.checked)} className="motion-switch accent-forest" />
           </label>
         </Card>
 
