@@ -28,7 +28,7 @@ const STATUSES: { value: AttendanceStatus; icon: typeof Check; labelKey: 'att.pr
 
 const MARK_STYLE: Record<AttendanceStatus, string> = {
   present: 'border-leaf bg-leaf text-white',
-  late: 'border-clay bg-clay text-white',
+  late: 'border-clay-ink bg-clay-ink text-white dark:text-paper',
   absent: 'border-danger bg-danger text-white',
 }
 
@@ -427,7 +427,7 @@ function Register({ sections, sectionId, onSelect }: { sections: ClassSection[];
             />
           </Card>
         ) : (
-          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <ul className="register grid grid-cols-1 gap-2 md:grid-cols-2">
             {visible.map((s) => {
               const mark = marks[s.id]
               return (

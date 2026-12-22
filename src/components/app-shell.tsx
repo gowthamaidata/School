@@ -318,7 +318,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const schoolName = ta && school.name_ta ? school.name_ta : school.name
 
   return (
-    <div className="workspace relative z-10 flex min-h-screen" data-compact={compact}>
+    <div className="workspace relative z-10 flex min-h-screen" data-audience={user.role} data-compact={compact}>
       <a href="#main" className="skip-link">{t('nav.skipToContent')}</a>
       <aside className="rail rail-desktop fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">
         {sidebar}

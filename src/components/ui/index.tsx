@@ -128,7 +128,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        'flex items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5',
+        'panel-heading flex items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5',
         className,
       )}
     >
@@ -242,7 +242,7 @@ export function Stat({
     </>
   )
 
-  const shell = cn('card relative overflow-hidden p-4 shadow-card sm:p-5', className)
+  const shell = cn('stat-tile card relative overflow-hidden p-4 shadow-card sm:p-5', className)
 
   if (href) {
     return (
@@ -301,7 +301,7 @@ export function Progress({
 
 /* ── Form controls ──────────────────────────────────────── */
 const fieldBase =
-  'w-full rounded-md border border-line bg-surface text-sm text-ink ring-focus-tight transition-all duration-150 ' +
+  'school-field w-full rounded-md border border-line bg-surface text-sm text-ink ring-focus-tight transition-all duration-150 ' +
   'placeholder:text-ink-3 disabled:cursor-not-allowed disabled:opacity-50 ' +
   'focus-visible:border-forest/50 focus-visible:shadow-glow'
 
@@ -755,7 +755,7 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        'mb-5 flex animate-fade-up flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-6',
+        'page-heading mb-5 flex animate-fade-up flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-6',
         className,
       )}
     >

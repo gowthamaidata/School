@@ -119,8 +119,8 @@ function FamilyRecord() {
       </label>}
       {/* ── Who this is about. A parent opens the app for one child, so the
              child — not the school — is the header. ── */}
-      <section className="mb-5 rounded-xl border border-line bg-surface p-4 shadow-card sm:mb-6 sm:p-6">
-        <div className="relative flex flex-wrap items-center gap-4">
+      <section className="family-intro mb-5 rounded-xl border border-line bg-surface p-4 shadow-card sm:mb-6 sm:p-6">
+        <div className="family-identity relative flex flex-wrap items-center gap-4">
           <Avatar name={student.name} size={64} ring />
           <div className="relative min-w-0 flex-1">
             <div className="label mb-1">
@@ -135,7 +135,8 @@ function FamilyRecord() {
               {locale === 'ta' ? school.name_ta : school.name}
             </p>
           </div>
-          <div className="relative flex w-full flex-wrap gap-2 sm:w-auto text-sm font-semibold">
+          {learner && <span className="flight" aria-hidden="true" />}
+          <div className="family-actions relative flex w-full flex-wrap gap-2 sm:w-auto text-sm font-semibold">
             {learner ? <a href="#homework" className="rounded-md bg-forest px-4 py-3 text-white ring-focus">{locale === 'ta' ? 'என் வீட்டுப்பாடம்' : 'My homework'} · {todaysHomework.length}</a>
               : <Link href="/leave" className="rounded-md bg-forest px-4 py-3 text-white ring-focus">{locale === 'ta' ? 'விடுப்பு விண்ணப்பங்கள்' : 'Leave requests'}</Link>}
             {report && <Link href={`/report-card/${student.id}?exam=${exam?.id}`} className="flex items-center gap-2 rounded-md border border-line px-4 py-3 ring-focus"><FileText size={16} aria-hidden />{t('par.viewReportCard')}</Link>}
@@ -144,7 +145,7 @@ function FamilyRecord() {
       </section>
 
       {/* ── Three things a parent actually checks ──────── */}
-      <div className={learner ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-3"}>
+      <div className={learner ? "learner-stats grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-3"}>
         <Stat
           label={locale === 'ta' ? 'வருகைப் பதிவு' : 'Recorded attendance'}
           value={summary?.total ? `${attPct}%` : '—'}
@@ -432,7 +433,7 @@ function ParentHomeworkRow({ hw, muted = false }: { hw: Homework; muted?: boolea
         : `${t('hw.dueOn')} ${formatDate(hw.due_on)}`
 
   return (
-    <div className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+    <div className="assignment flex items-start gap-3 px-4 py-3.5 sm:px-5">
       <span
         className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-pill ${
           muted ? 'bg-surface-2 text-ink-3' : 'bg-lavender/35 text-forest-ink'

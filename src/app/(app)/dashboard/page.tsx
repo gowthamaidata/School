@@ -276,7 +276,7 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <header className="dashboard-heading flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="mb-1 text-sm font-medium text-ink-2">
             {date.format(new Date())} · {school.academic_year}
@@ -304,7 +304,7 @@ function Overview({ user, data }: { user: SessionUser; data: Snapshot }) {
 
       <section
         aria-label={t('dash.title')}
-        className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-card xl:grid-cols-4"
+        className="dashboard-metrics grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-card xl:grid-cols-4"
       >
         {(principal
           ? metrics

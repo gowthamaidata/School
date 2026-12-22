@@ -169,3 +169,283 @@ body:has(.rail-drawer[open], .command-dialog[open]) {
     min-width: 2.5rem;
   }
 }
+
+/* Workspace accents follow the folders on the demo sign-in screen. */
+@media screen {
+  .workspace {
+    --accent: #007262;
+    --rail-bg: #102e42;
+    --sea-glass: #a4f3dd;
+    --wash: color-mix(in srgb, var(--accent) 8%, rgb(var(--surface)));
+    background: linear-gradient(var(--wash), rgb(var(--paper)) 26rem);
+  }
+  [data-audience='teacher'] {
+    --accent: #255db4;
+    --rail-bg: #172f54;
+    --sea-glass: #c2e1ff;
+  }
+  [data-audience='admin'] {
+    --accent: #ba5214;
+    --sea-glass: #ffdbac;
+  }
+  [data-audience='correspondent'] {
+    --accent: #7042b4;
+    --sea-glass: #decaff;
+  }
+  [data-audience='parent'] {
+    --accent: #507812;
+    --rail-bg: #133d39;
+    --sea-glass: #d7efab;
+  }
+  [data-audience='student'] {
+    --accent: #c13665;
+    --rail-bg: #292651;
+    --sea-glass: #ffda77;
+  }
+  .rail {
+    background-image: linear-gradient(160deg, #ffffff09, transparent 38%, #0002);
+  }
+  .rail-home, .rail-profile { background: #091c322b; }
+  .rail-item {
+    min-height: 44px;
+    border-radius: 0.8rem;
+  }
+  .rail-item[aria-current] {
+    box-shadow: inset 0 -3px #071e3620;
+  }
+  .rail-section {
+    color: #b4cbdc;
+    letter-spacing: 0.02em;
+    font-size: 0.78rem;
+  }
+  .workspace[data-compact='false']:not(:has(.dashboard-heading)) .rail .thin-scroll::after {
+    content: '';
+    display: block;
+    margin-top: 2rem;
+    aspect-ratio: 360 / 122;
+    background: url('/schoolyard.svg') center bottom / contain no-repeat;
+    opacity: 0.8;
+  }
+  .app-header, .quick-tabs {
+    background-color: rgb(var(--surface) / 0.95);
+    backdrop-filter: blur(15px);
+    box-shadow: 0 2px 14px #0f294409;
+  }
+  .app-header .finder {
+    border-radius: 2rem;
+    background-color: rgb(var(--surface-2));
+  }
+  .quick-tabs a[aria-current] > span:first-child {
+    background-color: var(--sea-glass);
+    color: var(--rail-bg);
+  }
+  .page-heading h1 {
+    padding-inline-start: 0.48em;
+    border-inline-start: 0.16em solid var(--accent);
+  }
+  .workspace .label {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+  .workspace .card.shadow-card {
+    box-shadow: 0 2px 3px #0e2b4505, 0 7px 20px #0e2b4506;
+  }
+  .panel-heading {
+    background-color: rgb(var(--surface-2) / 0.48);
+  }
+  .card > .panel-heading:first-child {
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+  }
+  .panel-heading h2 {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .panel-heading > div:first-child > span {
+    background: var(--wash);
+    color: rgb(var(--ink-2));
+    border-radius: 0.55rem;
+  }
+  .stat-tile {
+    background-image: linear-gradient(115deg, transparent 55%, var(--wash));
+  }
+  .stat-tile .text-metric { font-weight: 720; }
+  .school-field:not(:focus, [aria-invalid='true']) {
+    border-color: rgb(var(--line-strong));
+  }
+  .school-field:focus-visible {
+    outline: 2px solid rgb(var(--forest));
+    outline-offset: 1px;
+  }
+  .card table:not(.sr-only) thead {
+    background: var(--wash);
+    font-size: 0.8125rem;
+  }
+  .card table tbody tr:focus-within {
+    background: rgb(var(--forest-dim));
+  }
+  .register > li {
+    border-radius: 1rem;
+    box-shadow: 0 2px 3px #163b5608;
+  }
+  .register > li > span:first-child {
+    color: rgb(var(--ink-2));
+    font-weight: 700;
+  }
+  .register button[aria-pressed='true'] {
+    box-shadow: 0 2px 4px #09263c26, inset 0 -3px #09263c1a;
+  }
+  .register button svg { width: 19px; height: 19px; }
+  .register > li:focus-within { border-color: rgb(var(--forest)); }
+}
+
+/* The dashboard header and first row share a single ledger edge. */
+@media screen {
+  .dashboard-heading {
+    padding: clamp(1rem, 2vw, 1.6rem);
+    background: #123549;
+    color: white;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+  .dashboard-heading h1 { color: white; font-weight: 700; }
+  .dashboard-heading p { color: #c4e6e6; }
+  .dashboard-heading a {
+    color: #fff;
+    background: #ffffff0d;
+    border: 1px solid #ffffff52;
+  }
+  .dashboard-heading a:last-child {
+    color: var(--rail-bg);
+    background: var(--sea-glass);
+    border-color: transparent;
+  }
+  .dashboard-heading a:is(:hover, :focus-visible) {
+    background: white;
+    color: #123549;
+  }
+  .workspace .dashboard-heading + .dashboard-metrics {
+    margin-top: 0;
+    border-radius: 0 0 1.25rem 1.25rem;
+  }
+  .dashboard-metrics a:first-child { background-color: #185766; }
+  .dashboard-metrics a:first-child:hover { background-color: #126371; }
+  .dashboard-metrics a > span:first-of-type { font-weight: 650; }
+  .dashboard-metrics strong { font-weight: 730; }
+  .dashboard-metrics a:not(:first-child) svg { color: rgb(var(--forest)); }
+}
+
+@media screen and (min-width: 1280px) {
+  .dashboard-heading {
+    background-image: url('/schoolyard.svg');
+    background-repeat: no-repeat;
+    background-position: center bottom;
+    background-size: min(26%, 19rem) auto;
+  }
+  .dashboard-heading > div {
+    max-width: 35%;
+  }
+  .dashboard-heading > div:last-child { justify-content: flex-end; }
+}
+
+/* Keep the child's name and homework action readable when the rail resizes. */
+@media screen {
+  .family-intro {
+    container-type: inline-size;
+    background: linear-gradient(105deg, rgb(var(--surface)), var(--wash));
+    border-color: color-mix(in srgb, var(--accent) 22%, rgb(var(--surface)));
+  }
+  .family-intro h1 { font-weight: 750; overflow-wrap: anywhere; }
+  .family-actions a {
+    background: rgb(var(--surface));
+    border-radius: 0.85rem;
+    min-height: 44px;
+    text-align: center;
+  }
+  .family-actions a:first-child {
+    background: rgb(var(--forest));
+    box-shadow: inset 0 -3px #0002;
+  }
+  [data-audience='student'] .family-intro {
+    background: linear-gradient(120deg, #e5f8ff, #eae5ff 70%, #ffede3);
+    border-color: #c7d7f8;
+  }
+  .dark [data-audience='student'] .family-intro {
+    background: linear-gradient(120deg, #123755, #302c62);
+    border-color: #545782;
+  }
+  [data-audience='student'] .family-actions a:first-child {
+    background: #5044b8;
+    color: white;
+  }
+  .flight {
+    width: clamp(6rem, 20cqi, 12rem);
+    aspect-ratio: 200 / 132;
+    background: url('/flight.svg') center / contain no-repeat;
+  }
+  .assignment > span:first-child {
+    border-radius: 0.8rem;
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+  .assignment h3 { font-size: 0.97rem; line-height: 1.45; }
+  .assignment p { font-size: 0.9rem; }
+  [data-audience='student'] .card {
+    border-radius: 1.25rem;
+    box-shadow: 0 4px 0 rgb(var(--line) / 0.55);
+  }
+  [data-audience='student'] .stat-tile:first-child {
+    background-image: linear-gradient(115deg, transparent, rgb(var(--mint) / 0.38));
+  }
+  [data-audience='student'] .stat-tile:last-child {
+    background-image: linear-gradient(115deg, transparent, rgb(var(--butter) / 0.42));
+  }
+  @media (min-width: 360px) and (max-width: 639px) {
+    .learner-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.625rem;
+    }
+    .learner-stats .stat-tile { padding: 0.85rem; }
+    /* Match the number baselines even when a Tamil label needs an extra line. */
+    @supports (grid-template-rows: subgrid) {
+      .learner-stats .stat-tile {
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+      }
+    }
+    .learner-stats .stat-tile > div:first-child {
+      gap: 0.25rem;
+      align-items: center;
+      min-height: 2.5rem;
+    }
+    .learner-stats .stat-tile .label { flex: 1; }
+    .learner-stats .stat-tile > div:first-child > span[aria-hidden] {
+      width: 1.75rem;
+      height: 1.75rem;
+    }
+  }
+  @container (max-width: 49rem) {
+    .family-actions { width: 100%; }
+    .family-actions a { flex: 1 1 auto; justify-content: center; }
+  }
+  @container (max-width: 30rem) {
+    .family-identity { gap: 0.75rem; }
+    .family-identity:has(.flight) > :first-child { display: none; }
+    .family-actions a { padding-inline: 0.6rem; }
+    .family-intro h1 { font-size: 1.4rem; }
+  }
+  @container (max-width: 18rem) {
+    .flight { width: 4rem; }
+  }
+}
+@media screen and (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .family-actions a { transition: transform 160ms ease-out; }
+  .family-actions a:hover { transform: translateY(-2px); }
+}
+@media screen and (min-width: 390px) {
+  .quick-tabs > :is(button, a) { font-size: 0.75rem; }
+}

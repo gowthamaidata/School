@@ -165,7 +165,10 @@
   border: 1px solid rgb(var(--line));
   border-radius: 17px;
   padding: clamp(16px, 1.42vw, 24px);
-  box-shadow: 0 3px 6px #0f294406;
+  --tab: #007262;
+  background: color-mix(in srgb, var(--tab) 7%, rgb(var(--surface)));
+  border-color: color-mix(in srgb, var(--tab) 20%, rgb(var(--surface)));
+  box-shadow: inset 0 -3px color-mix(in srgb, var(--tab) 12%, transparent);
   transition:
     transform 0.22s,
     box-shadow 0.22s,
@@ -173,39 +176,48 @@
 }
 .role-grid button:hover,
 .role-grid button:focus-visible {
-  border-color: rgb(var(--forest));
+  border-color: var(--tab);
   box-shadow: 0 7px 20px #0f294410;
   transform: translateY(-2px);
+}
+.role-grid [data-role='correspondent'] { --tab: #7042b4; }
+.role-grid [data-role='admin'] { --tab: #ba5214; }
+.role-grid [data-role='teacher'] { --tab: #255db4; }
+.role-grid [data-role='student'] { --tab: #c13665; }
+.role-grid [data-role='parent'] { --tab: #507812; }
+.dark .role-grid button {
+  background: color-mix(in srgb, var(--tab) 22%, rgb(var(--surface)));
+}
+.dark .role-grid button:not(:hover, :focus-visible) {
+  border-color: rgb(var(--line-strong));
 }
 .role-icon {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   flex: none;
-  border-radius: 13px;
-  background: #d7f5ed;
-  color: #006658;
+  border-radius: 14px;
+  background: var(--tab);
+  color: white;
+  box-shadow: 0 3px 0 #0c203425, inset 0 2px #ffffff30;
+  transition: transform 200ms var(--ease-out);
 }
-[data-role='correspondent'] .role-icon {
-  background: #eee9ff;
-  color: #6644ae;
+@media (min-width: 621px) {
+  .role-grid button::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: 18px;
+    width: 32%;
+    height: 6px;
+    background: var(--tab);
+    border-radius: 7px 12px 0 0;
+  }
+  .role-grid { row-gap: 22px; }
 }
-[data-role='admin'] .role-icon {
-  background: #ffe9d2;
-  color: #9c470f;
-}
-[data-role='teacher'] .role-icon {
-  background: #e1edff;
-  color: #2156a4;
-}
-[data-role='student'] .role-icon {
-  background: #fce3eb;
-  color: #a3395c;
-}
-[data-role='parent'] .role-icon {
-  background: #e7f4d6;
-  color: #46731c;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .role-grid button:hover .role-icon { transform: rotate(-7deg); }
 }
 .role-grid strong {
   font-size: 18px;
